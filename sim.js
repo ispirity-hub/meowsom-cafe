@@ -1,0 +1,309 @@
+// Meowsom Cafe: rules, economy and simulation. No drawing and no DOM here,
+// so balance can be tuned (or run headless) without touching the visuals.
+const FRUITS = ['straw', 'melon', 'pine', 'mango'];
+const CATS = ['straw', 'melon', 'boss', 'pine', 'mango']; // left to right behind the counter
+
+const MENU = {
+  straw: { cat: 'แมวชมพู', fruit: 'สตรอว์เบอร์รี', drinks: ['สตรอว์เบอร์รีสมูทตี้', 'สตรอว์เบอร์รีพาร์เฟต์'],
+    perk: 'เติมหัวใจให้ลูกค้าเยอะเป็นพิเศษ', price: 5, make: 4, tip: .1, hearts: 2, cost: 9, unlock: 0 },
+  melon: { cat: 'แมวเขียว', fruit: 'แตงโม', drinks: ['แตงโมปั่นเกล็ดหิมะ'],
+    perk: 'ปั่นไวมาก รับมือช่วงลูกค้าแห่', price: 6, make: 1.9, tip: .1, hearts: 0, cost: 11, unlock: 0 },
+  pine: { cat: 'แมวเหลือง', fruit: 'สับปะรด', drinks: ['น้ำสับปะรดโซดา'],
+    perk: 'ราคาต่อแก้วสูง ได้ทิปหนัก', price: 22, make: 4.4, tip: .5, hearts: 0, cost: 60, unlock: 220 },
+  mango: { cat: 'แมวน้ำเงิน', fruit: 'มังคุด', drinks: ['มังคุดโยเกิร์ต', 'ไอศกรีมมังคุด'],
+    perk: 'เมนูพรีเมียม มูลค่าก้าวกระโดด', price: 150, make: 6, tip: .2, hearts: 1, cost: 900, unlock: 9000 },
+};
+// Pacing: price gain and cost gain per menu level, and a multiplier on how fast station upgrades get dearer.
+const TUNE = { price: 1.05, cost: 1.24, ups: 1.4 };
+const ALT_LEVEL = 10;                       // second recipe unlocks at this menu level
+const MILES = [10, 25, 50, 75, 100, 150];   // each one doubles the price
+
+const UPS = {
+  speed:  { name: 'เครื่องปั่นแรงสูง', max: 12, base: 40, grow: 1.75, info: n => `เวลาปั่น ${Math.round(100 * .9 ** n)}% ของปกติ` },
+  blend:  { name: 'เครื่องปั่นเพิ่ม',  max: 3,  base: 350, grow: 7,   info: n => `ปั่นพร้อมกันได้ ${1 + n} แก้วต่อตัว` },
+  seats:  { name: 'ที่นั่งลูกค้า',     max: 6,  base: 45, grow: 2.6,  info: n => `มี ${2 + n} ที่นั่งบนลานหญ้า` },
+  basket: { name: 'ตะกร้าผลไม้',      max: 8,  base: 35, grow: 2,    info: n => `เก็บผลไม้ได้ครั้งละ ${3 + 2 * n} ลูก` },
+  walk:   { name: 'รองเท้าเหมียว',    max: 10, base: 45, grow: 1.85, info: n => `เดินเร็วขึ้น ${n * 10}%` },
+  garden: { name: 'ขยายสวน',         max: 8,  base: 60, grow: 2.1,  info: n => `ผลไม้สุกทีละ ${5 + n} ลูก โตไวขึ้น ${n * 15}%` },
+};
+
+const DECOR = {
+  pots:    { name: 'กระถางดอกไม้',         cost: 120 },
+  rug:     { name: 'พรมลายกราฟิก',         cost: 450 },
+  cloth:   { name: 'ผ้าปูโต๊ะลายตาราง',     cost: 1500 },
+  box:     { name: 'กล่องลังกับลูกแมว',     cost: 5000 },
+  lights:  { name: 'ไฟราววอร์มไวท์',        cost: 18000 },
+  lantern: { name: 'ตะเกียงสวน',           cost: 60000 },
+  flags:   { name: 'ธงราวงานวัด',          cost: 200000 },
+};
+const DECOR_BONUS = .06;
+
+// slot: scarf, glass, hat (helmet colour), pin (beside the ear). Bought once, wearable by all five cats.
+const WEAR = {
+  s_red:   { slot: 'scarf', name: 'ผ้าพันคอแดง', cost: 60 },
+  s_sky:   { slot: 'scarf', name: 'ผ้าพันคอฟ้า', cost: 90 },
+  s_must:  { slot: 'scarf', name: 'ผ้าพันคอมัสตาร์ด', cost: 250 },
+  s_dot:   { slot: 'scarf', name: 'ผ้าพันคอลายจุด', cost: 900 },
+  s_rain:  { slot: 'scarf', name: 'ผ้าพันคอสายรุ้ง', cost: 0, gift: 1 },
+  g_sun:   { slot: 'glass', name: 'แว่นกันแดด', cost: 400 },
+  g_round: { slot: 'glass', name: 'แว่นกลมสีทอง', cost: 1800 },
+  g_heart: { slot: 'glass', name: 'แว่นหัวใจ', cost: 9000 },
+  p_daisy: { slot: 'pin', name: 'ดอกเดซี่', cost: 200 },
+  p_bow:   { slot: 'pin', name: 'โบว์แดง', cost: 700 },
+  p_crown: { slot: 'pin', name: 'มงกุฎจิ๋ว', cost: 40000 },
+  h_mint:  { slot: 'hat', name: 'หมวกรุ่นมินต์', cost: 3000 },
+  h_sakura:{ slot: 'hat', name: 'หมวกรุ่นซากุระ', cost: 12000 },
+  h_night: { slot: 'hat', name: 'หมวกรุ่นเที่ยงคืน', cost: 50000 },
+  h_gold:  { slot: 'hat', name: 'หมวกรุ่นทองคำ', cost: 250000 },
+};
+const SLOTS = { scarf: 'ผ้าพันคอ', glass: 'แว่น', pin: 'ที่ติดหู', hat: 'หมวกลิมิเต็ด' };
+
+const GOALS = [
+  { t: 'เสิร์ฟน้ำผลไม้ 5 แก้ว', p: s => [s.served, 5], r: 25 },
+  { t: 'อัปเกรดเมนูสตรอว์เบอร์รีเป็น Lv.4', p: s => [s.lvl.straw, 4], r: 30 },
+  { t: 'กดกระดิ่งเหมียวเร่งสปีด', p: s => [s.bells, 1], r: 30 },
+  { t: 'เพิ่มที่นั่งลูกค้าเป็น 3 ที่', p: s => [2 + s.up.seats, 3], r: 60 },
+  { t: 'รับแมวเหลืองเข้าทีม', p: s => [s.lvl.pine, 1], r: 80 },
+  { t: 'ซื้อชุดชิ้นแรกให้แก๊งแมว', p: s => [Object.keys(s.own).length, 1], r: 100 },
+  { t: 'วางของตกแต่งร้านชิ้นแรก', p: s => [Object.keys(s.decor).length, 1], r: 150 },
+  { t: 'เสิร์ฟให้ครบ 80 แก้ว', p: s => [s.served, 80], r: 250 },
+  { t: 'สตรอว์เบอร์รี Lv.10 เปิดเมนูพาร์เฟต์', p: s => [s.lvl.straw, 10], r: 400 },
+  { t: 'รับแมวน้ำเงินเข้าทีม', p: s => [s.lvl.mango, 1], r: 1500 },
+  { t: 'เสิร์ฟให้ครบ 300 แก้ว', p: s => [s.served, 300], r: 4000 },
+  { t: 'มังคุด Lv.10 เปิดเมนูไอศกรีม', p: s => [s.lvl.mango, 10], r: 15000 },
+  { t: 'มีของตกแต่งครบ 5 ชิ้น', p: s => [Object.keys(s.decor).length, 5], r: 40000 },
+  { t: 'ร้านถึงระดับ 12', p: s => [cafeLevel(s.hearts).n, 12], r: 100000 },
+];
+
+// After the list runs out, goals keep coming: serve 400 more cups for about four minutes of income.
+function goalAt(s) {
+  if (GOALS[s.goal]) return GOALS[s.goal];
+  const n = 300 + 400 * (s.goal - GOALS.length + 1);
+  return { t: `เสิร์ฟให้ครบ ${n.toLocaleString('en-US')} แก้ว`, p: q => [q.served, n], r: Math.round(income(s) * 240) };
+}
+
+function newSave() {
+  return { v: 1, coins: 15, total: 0, hearts: 0, served: 0, bells: 0, goal: 0,
+    lvl: { straw: 1, melon: 1, pine: 0, mango: 0 },
+    up: { speed: 0, blend: 0, seats: 0, basket: 0, walk: 0, garden: 0 },
+    own: {}, wear: {}, decor: {}, daily: { day: '', n: 0 }, sfx: 1, music: 1, t: Date.now() };
+}
+// Accept older or damaged saves: keep known keys, fill the rest with defaults.
+function fixSave(o) {
+  const s = newSave(); if (!o || typeof o !== 'object') return s;
+  for (const k in s) {
+    const d = s[k], v = o[k];
+    if (typeof d === 'number') { if (Number.isFinite(v)) s[k] = Math.max(0, v); }
+    else if (k === 'lvl' || k === 'up') { for (const j in d) if (Number.isFinite(v?.[j])) d[j] = Math.max(0, Math.floor(v[j])); }
+    else if (v && typeof v === 'object') s[k] = JSON.parse(JSON.stringify(v));
+  }
+  for (const k in UPS) s.up[k] = Math.min(s.up[k], UPS[k].max);
+  s.lvl.straw ||= 1; s.lvl.melon ||= 1;
+  for (const k in s.own) if (!WEAR[k]) delete s.own[k];
+  for (const k in s.decor) if (!DECOR[k]) delete s.decor[k];
+  s.daily = { day: String(s.daily.day || ''), n: +s.daily.n || 0 };
+  return s;
+}
+
+function cafeLevel(h) { // hearts raise the cafe level: more guests, +5% income each
+  let n = 1, need = 20, acc = 0;
+  while (h >= acc + need) { acc += need; need = Math.round(need * 1.42); n++; }
+  return { n, have: h - acc, need };
+}
+const decorOn = s => Object.values(s.decor).filter(Boolean).length;
+const bonus = s => (1 + .05 * (cafeLevel(s.hearts).n - 1)) * (1 + DECOR_BONUS * decorOn(s));
+function price(s, f, alt, lv = s.lvl[f]) {
+  const m = MENU[f]; let p = m.price * TUNE.price ** (Math.max(1, lv) - 1);
+  for (const q of MILES) if (lv >= q) p *= 2;
+  return p * (alt ? 1.6 : 1) * bonus(s);
+}
+const menuCost = (s, f, lv = s.lvl[f]) => lv < 1 ? MENU[f].unlock : Math.ceil(MENU[f].cost * TUNE.cost ** (lv - 1));
+const upCost = (s, k) => Math.ceil(UPS[k].base * (UPS[k].grow * TUNE.ups) ** s.up[k]);
+function menuBulk(s, f, want) { // cost of `want` levels ('max' = as many as affordable, at least one)
+  let lv = s.lvl[f], c = 0, n = 0;
+  if (lv < 1) return { n: 1, c: menuCost(s, f) };
+  for (;;) {
+    const q = menuCost(s, f, lv);
+    if (want === 'max' ? n && c + q > s.coins : n >= want) break;
+    c += q; n++; lv++; if (n >= 200) break;
+  }
+  return { n, c };
+}
+const makeTime = (s, f) => MENU[f].make * .9 ** s.up.speed;
+const walkSpeed = s => 190 * (1 + .1 * s.up.walk);
+const basketCap = s => 3 + 2 * s.up.basket;
+const ripeMax = s => 5 + s.up.garden;
+const regrow = s => 2.1 / (1 + .15 * s.up.garden);
+const seatCount = s => 2 + s.up.seats;
+const arrival = s => Math.max(1, 4.6 * .93 ** (cafeLevel(s.hearts).n - 1) / (1 + .04 * decorOn(s)));
+const openFruits = s => FRUITS.filter(f => s.lvl[f] > 0);
+const DRINK = 3.2, RUSH_EVERY = 95, RUSH_LEN = 16, BELL_LEN = 15, BELL_CD = 60;
+
+// Estimated coins per second with nobody tapping; used for offline earnings.
+function income(s) {
+  const fs = openFruits(s), w = 1 / fs.length, v = walkSpeed(s), batch = 1 + s.up.blend;
+  const trip = 1150 / v, pick = 700 / v + .35 * basketCap(s);
+  let cap = Math.min(1 / arrival(s), seatCount(s) / (DRINK + 6 + trip / 2 + 2.5));
+  for (const f of fs) {
+    const per = (makeTime(s, f) + trip) / Math.min(batch, 2.2) + pick / basketCap(s);
+    cap = Math.min(cap, 1 / per / w);
+  }
+  let sum = 0;
+  for (const f of fs) {
+    const alt = MENU[f].drinks[1] && s.lvl[f] >= ALT_LEVEL ? 1.3 : 1;
+    sum += w * price(s, f) * alt * (1 + MENU[f].tip * .8);
+  }
+  return cap * sum;
+}
+const OFF_RATE = .5, OFF_CAP = 8 * 3600;
+const offlineCoins = (s, sec) => Math.floor(income(s) * OFF_RATE * Math.min(sec, OFF_CAP));
+
+/* ---------- live simulation ---------- */
+class Sim {
+  constructor(save, L, emit = () => {}) {
+    this.s = save; this.emit = emit; this.L = L;
+    this.guests = []; this.queue = []; this.tips = []; this.orders = {}; this.work = {};
+    this.seats = Array(8).fill(null); this.spawnT = .3; this.orderT = 0; this.id = 1;
+    this.rushIn = RUSH_EVERY; this.rush = 0; this.bell = 0; this.bellCd = 0; this.time = 0;
+    this.ripe = {}; this.growT = {};
+    CATS.forEach((c, i) => {
+      if (c === 'boss') return;
+      this.orders[c] = []; this.ripe[c] = 4; this.growT[c] = 0;
+      this.work[c] = { f: c, i, st: 'idle', stock: 3, carry: 0, cups: [], t: 0, pet: 0, idle: 0, x: L.cx[i], y: L.backY, path: [] };
+    });
+    this.bossPet = 0;
+  }
+  relayout(L) {
+    const a = this.L; this.L = L;
+    const kx = L.W / a.W, ky = L.H / a.H;
+    for (const e of [...this.guests, ...Object.values(this.work), ...this.tips]) { e.x *= kx; e.y *= ky; }
+    for (const w of Object.values(this.work)) this.route(w, true);
+    for (const g of this.guests) this.guide(g, true);
+    for (const t of this.tips) [t.x, t.y] = this.tipSpot(t.seat);
+  }
+  tipSpot(seat) { const q = this.L.seat[seat]; return [q.x - q.side * 34, q.y - 46]; }
+  move(e, dt, v) {
+    let d = v * dt;
+    while (d > 0 && e.path.length) {
+      const [x, y] = e.path[0], dx = x - e.x, dy = y - e.y, l = Math.hypot(dx, dy);
+      if (l <= d) { e.x = x; e.y = y; e.path.shift(); d -= l; }
+      else { e.x += dx / l * d; e.y += dy / l * d; e.dir = dx; d = 0; }
+    }
+    return !e.path.length;
+  }
+  // Work out a cat's path from its state.
+  route(w, snap) {
+    const L = this.L, home = [L.cx[w.i], L.backY], pl = L.plot[w.f];
+    const inFront = w.y > L.backY + 5, side = x => x < L.W / 2 ? L.gap[0] : L.gap[1];
+    if (w.st === 'idle' || w.st === 'make') { w.path = []; if (snap) [w.x, w.y] = home; }
+    else if (w.st === 'pick') { w.path = []; if (snap) [w.x, w.y] = pl.stand; }
+    else if (w.st === 'toGarden') w.path = [...pl.via, pl.stand];
+    else if (w.st === 'toHome') w.path = [...[...pl.via].reverse(), home];
+    else if (w.st === 'serve') {
+      const q = L.seat[w.cups[0].g.seat], to = [q.x + q.side * 6, q.y + 26], g = side(q.x);
+      w.path = inFront ? [to] : [[g, L.backY], [g, L.frontY], to];
+    } else if (w.st === 'back') { const g = side(w.x); w.path = inFront ? [[g, L.frontY], [g, L.backY], home] : [home]; }
+  }
+  set(w, st) { w.st = st; w.t = 0; w.idle = 0; this.route(w); }
+  guide(g, snap) {
+    const L = this.L;
+    if (g.st === 'queue') { const to = L.q[this.queue.indexOf(g)], c = L.W / 2 - 40; g.path = g.x < c - 5 && to[0] > c ? [[c, L.laneY], to] : [to]; }
+    else if (g.st === 'sit') g.path = [[L.seat[g.seat].x, L.seat[g.seat].y]];
+    else if (g.st === 'leave') g.path = [[g.x, L.laneY], [L.W + 90, L.laneY]];
+    else { g.path = []; if (snap) { g.x = L.seat[g.seat].x; g.y = L.seat[g.seat].y; } }
+  }
+  spawn() {
+    const fs = openFruits(this.s), f = fs[Math.random() * fs.length | 0];
+    const alt = !!MENU[f].drinks[1] && this.s.lvl[f] >= ALT_LEVEL && Math.random() < .5;
+    const g = { id: this.id++, kind: Math.random() * 7 | 0, f, alt, st: 'queue', x: -80, y: this.L.laneY, path: [], wait: 0, t: 0, seat: -1, happy: 0 };
+    this.guests.push(g); this.queue.push(g); this.guide(g); this.emit('spawn', g);
+  }
+  step(dt) {
+    const s = this.s, L = this.L; this.time += dt;
+    // rush hour
+    if (this.rush > 0) this.rush -= dt;
+    else if (s.served >= 8 && (this.rushIn -= dt) <= 0) { this.rush = RUSH_LEN; this.rushIn = RUSH_EVERY; this.emit('rush'); }
+    if (this.bell > 0) { this.bell -= dt; if (this.bell <= 0) this.emit('bellEnd'); }
+    if (this.bellCd > 0) this.bellCd -= dt;
+    this.bossPet = Math.max(0, this.bossPet - dt);
+    const boost = this.bell > 0 ? 2 : 1;
+    // guests arrive
+    this.spawnT -= dt * (this.rush > 0 ? 3 : 1);
+    if (this.spawnT <= 0) { this.spawnT = arrival(s) * (.75 + Math.random() * .5); if (this.queue.length < 5) this.spawn(); }
+    // fruit grows
+    for (const f of FRUITS) if (s.lvl[f] && this.ripe[f] < ripeMax(s) && (this.growT[f] += dt * boost) >= regrow(s)) { this.growT[f] = 0; this.ripe[f]++; }
+    // boss takes the order at the front of the line
+    const q0 = this.queue[0];
+    if (q0 && !q0.path.length) {
+      let seat = -1; for (let i = 0; i < seatCount(s); i++) if (!this.seats[i]) { seat = i; break; }
+      if (seat >= 0 && (this.orderT += dt * boost) >= 1) {
+        this.orderT = 0; this.queue.shift(); this.seats[seat] = q0; q0.seat = seat; q0.st = 'sit'; q0.wait = 0;
+        this.guide(q0); this.orders[q0.f].push(q0); this.queue.forEach(g => this.guide(g)); this.emit('order', q0);
+      }
+    }
+    for (const w of Object.values(this.work)) if (s.lvl[w.f]) this.cat(w, dt, boost);
+    // guests
+    for (const g of this.guests) {
+      const there = this.move(g, dt, 135);
+      if (g.st === 'sit') { g.wait += dt; if (there) g.st = 'wait'; }
+      else if (g.st === 'wait') g.wait += dt;
+      else if (g.st === 'drink' && (g.t += dt) >= DRINK) this.pay(g);
+      else if (g.st === 'leave' && there) g.gone = true;
+    }
+    this.guests = this.guests.filter(g => !g.gone);
+    for (const t of this.tips) if ((t.t -= dt) <= 0) this.takeTip(t, false);
+    this.tips = this.tips.filter(t => !t.done);
+  }
+  cat(w, dt, boost) {
+    const s = this.s; if (w.pet > 0) w.pet -= dt;
+    const k = boost * (w.pet > 0 ? 1.5 : 1), v = walkSpeed(s) * k, cap = basketCap(s), od = this.orders[w.f];
+    switch (w.st) {
+      case 'idle':
+        w.idle += dt;
+        if (od.length && w.stock > 0) {
+          const n = Math.min(od.length, w.stock, 1 + s.up.blend);
+          w.stock -= n; w.cups = od.splice(0, n).map(g => ({ g })); this.set(w, 'make'); this.emit('make', w);
+        } else if (w.stock < 1 || (!od.length && w.stock < cap && w.idle > 2.5 && this.ripe[w.f] > 0)) this.set(w, 'toGarden');
+        break;
+      case 'toGarden': if (this.move(w, dt, v)) this.set(w, 'pick'); break;
+      case 'pick':
+        w.t += dt * k;
+        if (w.t >= .35) {
+          w.t = 0;
+          if (this.ripe[w.f] > 0 && w.stock + w.carry < cap) { this.ripe[w.f]--; w.carry++; this.emit('pick', w); }
+          else if (w.carry || w.stock) this.set(w, 'toHome');
+        }
+        break;
+      case 'toHome': if (this.move(w, dt, v)) { w.stock = Math.min(cap, w.stock + w.carry); w.carry = 0; this.set(w, 'idle'); } break;
+      case 'make': w.t += dt * k; if (w.t >= makeTime(s, w.f)) { this.set(w, 'serve'); this.emit('made', w); } break;
+      case 'serve':
+        // The guest may still be walking to the table; hand over once both are there.
+        if (this.move(w, dt, v) && w.cups[0].g.st === 'wait') {
+          const { g } = w.cups.shift(); g.st = 'drink'; g.t = 0;
+          g.happy = (g.wait < 14 ? 3 : g.wait < 26 ? 2 : 1) + MENU[w.f].hearts;
+          s.served++; this.emit('serve', g, w);
+          if (w.cups.length) this.route(w); else this.set(w, 'back');
+        }
+        break;
+      case 'back': if (this.move(w, dt, v)) this.set(w, 'idle'); break;
+    }
+  }
+  earn(n) { this.s.coins += n; this.s.total += n; }
+  pay(g) {
+    const s = this.s, p = price(s, g.f, g.alt), before = cafeLevel(s.hearts).n;
+    this.earn(p); s.hearts += g.happy;
+    const tip = p * MENU[g.f].tip * Math.min(1, g.happy / 3), [x, y] = this.tipSpot(g.seat);
+    this.tips.push({ x, y, v: tip, t: 7, seat: g.seat });
+    this.emit('pay', g, p);
+    this.seats[g.seat] = null; g.st = 'leave'; this.guide(g);
+    const n = cafeLevel(s.hearts).n; if (n > before) this.emit('level', n);
+  }
+  takeTip(t, tapped) { if (t.done) return; t.done = true; const v = t.v * (tapped ? 2 : 1); this.earn(v); this.emit('tip', t, v, tapped); }
+  ring() { if (this.bellCd > 0) return false; this.bell = BELL_LEN; this.bellCd = BELL_CD; this.s.bells++; this.emit('bell'); return true; }
+  pet(c) { if (c === 'boss') this.bossPet = 1.2; else this.work[c].pet = 4; this.emit('pet', c); }
+  help(f) { // player taps a plot: one ripe fruit goes straight to the counter
+    const w = this.work[f];
+    if (this.ripe[f] < 1 || w.stock >= basketCap(this.s)) return false;
+    this.ripe[f]--; w.stock++; this.emit('help', w); return true;
+  }
+}

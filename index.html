@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Meowsom Cafe</title>
+<meta name="claude:search" content="A cozy idle tycoon game in Thai about a garden juice cafe run by five plush cats in fruit hats. The player taps to pick fruit, rings a speed bell, upgrades menus and blenders, dresses the cats and decorates the shop, and collects offline earnings. Bright plush-toy garden look, playable on phones and desktop. Similar to an idle restaurant or cat cafe game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#79c8ee">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world" aria-label="สวนและคาเฟ่ของแก๊งแมว แตะผลไม้ แตะแมว หรือแตะทิปบนโต๊ะได้"></canvas>
+
+<header id="hud">
+  <div class="pill" id="coins"><img alt="เหรียญ" id="coinIcon"><span><b id="coinN">0</b><small id="rateN"></small></span></div>
+  <button id="goal" type="button"><span id="goalT"></span><i><u id="goalB"></u></i><em id="goalN"></em></button>
+  <div class="pill" id="level"><img alt="หัวใจ" id="heartIcon"><span><b id="lvN"></b><i><u id="lvB"></u></i></span></div>
+  <button id="gear" type="button" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+</header>
+
+<div id="banner" role="status" aria-live="polite"></div>
+
+<nav id="nav" aria-label="เมนูเกม">
+  <button data-open="shop" type="button"><img alt=""><span>อัปเกรด</span></button>
+  <button data-open="wear" type="button"><img alt=""><span>แต่งตัว</span></button>
+  <button id="bell" type="button" aria-label="เหมียวเร่งสปีด"><img alt=""><span id="bellT">เร่งสปีด</span></button>
+  <button data-open="decor" type="button"><img alt=""><span>แต่งร้าน</span></button>
+  <button data-open="gift" type="button"><img alt=""><span>ของขวัญ</span></button>
+</nav>
+
+<section id="panel" hidden aria-labelledby="panelT">
+  <div class="top"><h2 id="panelT"></h2><div id="extra"></div><button id="close" type="button" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="list"></div>
+</section>
+
+<dialog id="modal"><div id="modalB"></div></dialog>
+
+<script src="art.js"></script>
+<script src="sim.js"></script>
+<script src="draw.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
