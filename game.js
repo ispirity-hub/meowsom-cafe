@@ -105,6 +105,11 @@ const hop = (t, v = 9) => calm ? {} : { up: Math.abs(Math.sin(t * v)) * 13, rot:
 function dusk() { const t = sim.time % 300 / 300; return Math.max(0, Math.min(1, (Math.sin((t - .32) * TAU) - .25) * 1.8)); } // a slow evening every five minutes
 function draw() {
   const s = L.k * dpr, { cy, W, H } = L, D = [], add = (y, f) => D.push([y, f]), eve = dusk(), lamp = L.qy + (L.land ? 10 : 84); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bg, 0, 0); ctx.setTransform(s, 0, 0, s, 0, 0);
+  if (eve > 0) { // sunset colours the scenery only; multiply keeps its detail, and everyone drawn after this stays crisp
+    const q = ctx.createLinearGradient(0, 0, 0, H), z = L.hz / H; q.addColorStop(0, '#b9a8e6'); q.addColorStop(z * .8, '#ffc6a6'); q.addColorStop(Math.min(1, z + .12), '#f6d9c4'); q.addColorStop(1, '#dccbe6');
+    ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = eve * .85; ctx.fillStyle = q; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  if (S.decor.lights) lights(eve, true); if (S.decor.lantern && eve > 0) for (const d of [-1, 1]) glow(W / 2 + d * 96, lamp - 114, 120, eve * .8); // light falls on the scenery, never as a haze over faces
   const talk = [];
   for (const f of FRUITS) {
     const p = L.plot[f]; if (S.lvl[f]) talk.push(() => bedCall(f));
@@ -149,18 +154,16 @@ function draw() {
   });
   for (const t of sim.tips) add(t.y + 60, () => { const b = calm ? 0 : Math.abs(Math.sin(clock * 4 + t.x)) * 5; ctx.fillStyle = 'rgba(255,240,150,.55)'; ctx.beginPath(); ctx.arc(t.x, t.y - 4 - b, 27, 0, TAU); ctx.fill(); put('tip', t.x, t.y + 18 - b); });
   D.sort((a, b) => a[0] - b[0]); for (const d of D) d[1]();
-  if (eve > 0) { ctx.fillStyle = `rgba(62,40,112,${eve * .34})`; ctx.fillRect(0, 0, W, H); }
   if (S.decor.lights) lights(eve);
-  if (S.decor.lantern && eve > 0) for (const d of [-1, 1]) glow(W / 2 + d * 96, lamp - 114, 120, eve * .8);
   for (const f of talk) f();
   drawFx();
 }
 function bellOnCounter(x, y) { const r = sim.bell > 0 && !calm ? Math.sin(clock * 30) * .3 : 0; ctx.save(); ctx.translate(x, y - 34); ctx.rotate(r); const c = sprites.bell ||= mk(40, 40, L.k * dpr, g => { g.scale(.62, .62); bell(g); }); ctx.drawImage(c, -20, 0, 40, 40); ctx.restore(); }
 function glow(x, y, r, a) { const q = ctx.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,214,120,${a * .7})`); q.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = q; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
-function lights(eve) {
-  const { cy, cw, W } = L, x0 = W / 2 - cw / 2 - 22, x1 = W / 2 + cw / 2 + 22, y0 = cy - 196, n = 5, at = t => [x0 + (x1 - x0) * t, y0 + Math.abs(Math.sin(t * Math.PI * n)) * 30]; ctx.strokeStyle = '#7d4a24'; ctx.lineCap = 'round'; ctx.lineWidth = 9; for (const x of [x0, x1]) { ctx.beginPath(); ctx.moveTo(x, y0 - 6); ctx.lineTo(x, cy + 88); ctx.stroke(); }
+function lights(eve, halo) { // halo: only the glow, drawn behind everyone
+  const { cy, cw, W } = L, x0 = W / 2 - cw / 2 - 22, x1 = W / 2 + cw / 2 + 22, y0 = cy - 196, n = 5, at = t => [x0 + (x1 - x0) * t, y0 + Math.abs(Math.sin(t * Math.PI * n)) * 30]; if (halo) { for (let i = 0; i < 20; i++) { const [x, y] = at((i + .5) / 20); glow(x, y + 9, 34 + eve * 30, .45 + eve * .4); } return; } ctx.strokeStyle = '#7d4a24'; ctx.lineCap = 'round'; ctx.lineWidth = 9; for (const x of [x0, x1]) { ctx.beginPath(); ctx.moveTo(x, y0 - 6); ctx.lineTo(x, cy + 88); ctx.stroke(); }
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#4a3024'; ctx.beginPath(); for (let i = 0; i <= 60; i++) ctx.lineTo(...at(i / 60)); ctx.stroke();
-  for (let i = 0; i < 20; i++) { const [x, y] = at((i + .5) / 20); glow(x, y + 9, 34 + eve * 30, .45 + eve * .4); ctx.fillStyle = '#4a3024'; ctx.fillRect(x - 3, y, 6, 6); ctx.fillStyle = '#ffe9a6'; ctx.beginPath(); ctx.ellipse(x, y + 12, 6.5, 8, 0, 0, TAU); ctx.fill(); }
+  for (let i = 0; i < 20; i++) { const [x, y] = at((i + .5) / 20); ctx.fillStyle = '#4a3024'; ctx.fillRect(x - 3, y, 6, 6); ctx.fillStyle = '#ffe9a6'; ctx.beginPath(); ctx.ellipse(x, y + 12, 6.5, 8, 0, 0, TAU); ctx.fill(); }
 }
 
 /* ---------- floating effects ---------- */
