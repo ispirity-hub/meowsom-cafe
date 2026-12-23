@@ -2,7 +2,7 @@
 {
 const $ = id => document.getElementById(id), KEY = 'meowsom-cafe-v1';
 const cv = $('world'), ctx = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let S, sim, L, dpr = 1, bg, cnt, open = '', bulk = 1, who = 'boss', clock = 0, last = 0, fx = [], sprites = {}, baked = {}, bakeKey = '', shake = {}, happy = {};
+let S, sim, L, dpr = 1, bg, cnt, open = '', bulk = 1, who = 'boss', clock = 0, last = 0, fx = [], sprites = {}, baked = {}, bakeKey = '', shake = {}, happy = {}, plants = {};
 const fmt = n => { n = Math.floor(n + 1e-6); if (n < 10000) return n.toLocaleString('en-US'); const u = ['', 'K', 'M', 'B', 'T', 'aa', 'ab', 'ac', 'ad']; let i = 0; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; } return (n < 10 ? (Math.floor(n * 100) / 100).toFixed(2) : n < 100 ? (Math.floor(n * 10) / 10).toFixed(1) : Math.floor(n)) + u[i]; };
 const day = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
@@ -38,12 +38,14 @@ function resize() {
 function paint() { // static layers and prop sprites at the current pixel size
   const s = L.k * dpr; bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; const g = bg.getContext('2d'); g.lineCap = g.lineJoin = 'round'; g.scale(s, s); backdrop(g, L, S);
   cnt = mk(L.cw + 80, 150, s, g => { g.translate(40 - (L.W / 2 - L.cw / 2), 20 - L.cy); counter(g, L); });
+  rand = rng(23); plants = {}; for (const f of FRUITS) if (!TREES[f]) { const p = L.plot[f], w = plantW(p); plants[f] = { at: plantsOf(p), im: [0, 1].map(row => mk(w, 52, s, g => plant(g, f, w, row))), board: mk(p.w + 16, 30, s, g => wood(g, 4, 4, p.w + 8, 22, '#b87840', 8)) }; }
   if (sprites.s !== s) {
     sprites = { s }; rand = rng(21); const add = (n, w, h, fn, k = 1) => { sprites[n] = mk(w * k, h * k, s, g => { g.scale(k, k); fn(g); }); };
-    for (const f of FRUITS) { add(f, 64, 66, FRUIT_ART[f], .52); add('big' + f, 64, 66, FRUIT_ART[f], .7); add('bl' + f, 60, 100, g => blender(g, f), .72); add('bk' + f, 90, 72, g => basket(g, f), .8); }
+    for (const f of FRUITS) { add(f, 64, 66, FRUIT_ART[f], .52); add('raw' + f, 64, 66, g => rawFruit(g, f), .52); add('big' + f, 64, 66, FRUIT_ART[f], .7); add('bl' + f, 60, 100, g => blender(g, f), .72); add('bk' + f, 90, 72, g => basket(g, f), .8); }
     for (const d in DRINK_ART) { add('d' + d, 64, 86, DRINK_ART[d], .5); add('D' + d, 64, 86, DRINK_ART[d], .62); }
     GUESTS.forEach((_, i) => { add('g' + i, 130, 150, g => guest(g, i, 0), .92); add('h' + i, 130, 150, g => guest(g, i, 1), .92); });
     add('table0', 130, 100, g => table(g, 0), 1.08); add('table1', 130, 100, g => table(g, 1), 1.08); add('stool', 70, 50, stool); add('pot', 70, 92, pot); add('box', 120, 112, box, .95); add('lantern', 50, 152, lantern, .95);
+    add('drop', 40, 46, dropIcon, .85); add('sprout', 44, 46, sproutIcon, .85); add('star', 40, 40, g => { g.fillStyle = '#a8650a'; starAt(g, 20, 21, 19); g.fill(); g.fillStyle = '#ffc52e'; starAt(g, 20, 21, 15); g.fill(); }, .8); add('crown', 56, 48, g => crown(g, 28, 28, 21), .9);
     add('heart', 40, 40, g => heart(g, 20, 20, 15), .8); add('coin', 44, 44, g => coin(g, 22, 21, 19), .7); add('tip', 64, 50, g => { coin(g, 20, 32, 15); coin(g, 44, 33, 15); coin(g, 32, 20, 16); });
   }
 }
@@ -54,11 +56,36 @@ function bake(c, eyes) {
 const catK = c => L.CH / 660 * (c === 'boss' ? 1.12 : c === 'mango' ? 1.04 : 1);
 
 /* ---------- drawing the live scene ---------- */
+const mixCup = k => { const n = 'D' + k; if (!sprites[n]) { const [a, b] = k.split('+'); rand = rng(17); sprites[n] = mk(64 * .62, 86 * .62, L.k * dpr, g => { g.scale(.62, .62); cup(g, a, b); }); } return n; };
+const cupOf = g => g.mix ? mixCup(g.mix) : 'D' + g.f + (g.alt ? 1 : 0);
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+// One bed: plants grow, blossom, set green fruit, then ripen. Trees stand in the backdrop, so only their fruit is live.
+function drawBed(f) {
+  const p = L.plot[f], b = sim.bed[f], pl = plants[f], grown = b.sown ? .2 + .8 * smooth(b.p / .6) : 0, sag = b.dry ? .84 : 1;
+  if (pl) for (const [i, [x, y, row]] of pl.at.entries()) if (grown) { const c = pl.im[row], z = grown, w = c.w * z, h = c.h * z * sag * (calm ? 1 : 1 + Math.sin(clock * 1.6 + i) * .015); ctx.drawImage(c, x - w / 2, y - h + 5, w, h); }
+  if (b.sown && b.p < 1) for (let i = 0, n = ripeMax(S); i < n; i++) {
+    const [x, y] = spotOf(L, f, i), q = b.p - i % 3 * .03;
+    if (q > .42 && q < .66) { const r = 7 * Math.sin((q - .42) / .24 * Math.PI); ctx.fillStyle = f === 'melon' || f === 'pine' ? '#ffe27a' : '#fff'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(x + Math.cos(k * TAU / 5) * r * .7, y + Math.sin(k * TAU / 5) * r * .7, r * .55, 0, TAU); ctx.fill(); } ctx.fillStyle = '#f0a01f'; ctx.beginPath(); ctx.arc(x, y, r * .42, 0, TAU); ctx.fill(); }
+    if (q > .6) fruitAt('raw' + f, x, y, .3 + .62 * smooth((q - .6) / .37));
+  }
+  for (const { i, q } of b.on) {
+    const [x, y0] = spotOf(L, f, i), y = y0 + (calm ? 0 : Math.sin(clock * 1.7 + i * 2) * 1.2);
+    if (q === 2) glow(x, y, 34, 1); fruitAt(f, x, y, [1, 1.14, 1.24][q]);
+    if (q) { const k = calm ? .8 : Math.max(0, Math.sin(clock * 2.6 + i * 1.7)); twinkle(ctx, x + 9, y - 9, 9 * k + (q === 2 ? 4 : 0), q === 2 ? '#fff3b0' : '#fff'); }
+  }
+  if (pl) ctx.drawImage(pl.board, p.x - p.w / 2 - 8, p.y + 6, pl.board.w, pl.board.h);
+  if (b.sown && b.p < 1) { const w = p.w * .56; ctx.fillStyle = 'rgba(60,25,5,.45)'; ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y + 17, w, 8, 4); ctx.fill(); ctx.fillStyle = b.dry ? '#7cc7f5' : '#b6e36a'; ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y + 17, Math.max(8, w * b.p), 8, 4); ctx.fill(); }
+}
+function fruitAt(n, x, y, z) { const c = sprites[n]; ctx.drawImage(c, x - c.w * z / 2, y - c.h * z / 2, c.w * z, c.h * z); }
+function bedCall(f) { // the little sign asking the player for something
+  const b = sim.bed[f], h = S.up.helper, n = !b.sown && !h ? 'sprout' : b.dry && h < 2 ? 'drop' : ''; if (!n) return;
+  const p = L.plot[f], x = p.x, y = p.y - (TREES[f] ? 108 * treeK(p) : 40) - (calm ? 0 : Math.abs(Math.sin(clock * 3.2 + p.x)) * 6); ctx.fillStyle = 'rgba(60,40,20,.2)'; ctx.beginPath(); ctx.arc(x - 2, y + 3, 29, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 28, 0, TAU); ctx.fill(); put(n, x, y, .5, .5);
+}
 const put = (n, x, y, ax = .5, ay = 1) => { const c = sprites[n]; ctx.drawImage(c, x - c.w * ax, y - c.h * ay, c.w, c.h); };
 function soft(x, y, rx, ry, a) { ctx.fillStyle = `rgba(28,42,40,${a})`; ctx.beginPath(); ctx.ellipse(x - rx * .2, y, rx, ry, 0, 0, TAU); ctx.fill(); }
 function cat(c, x, y, m = {}) {
   const A = ART.cats[c], k = catK(c), w = A.w * k, h = A.h * k, ax = (FIT[c].neck[0] - A.x0) * ART.s * k;
-  const blink = (clock * 1000 + c.charCodeAt(0) * 731) % 4300 < 140, eyes = happy[c] > clock ? 2 : blink ? 1 : 0, im = bake(c, eyes);
+  const blink = m.nap || (clock * 1000 + c.charCodeAt(0) * 731) % 4300 < 140, eyes = happy[c] > clock ? 2 : blink ? 1 : 0, im = bake(c, eyes);
   if (!m.hide) { soft(x, y - 4, 56, 12, .16); soft(x, y - 4, 40, 8, .14); }
   ctx.save(); ctx.translate(x, y - (m.up || 0)); ctx.rotate(calm ? 0 : m.rot || 0); ctx.scale(m.sx || 1, m.sy || 1); ctx.drawImage(im, -ax, -h + 5, w, h); ctx.restore();
 }
@@ -72,14 +99,16 @@ function tag(x, y, icon, text, warn) {
   ctx.font = '500 21px Mitr, sans-serif'; const w = ctx.measureText(text).width + 52; ctx.fillStyle = 'rgba(70,30,10,.25)'; ctx.beginPath(); ctx.roundRect(x - w / 2 - 1, y - 16, w, 36, 14); ctx.fill();
   ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 19, w, 36, 14); ctx.fill(); put(icon, x - w / 2 + 21, y - 1, .5, .5); ctx.fillStyle = warn ? '#c4202f' : '#43261a'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x - w / 2 + 39, y);
 }
+function rareTag(x, y, f) { const n = S.rare[f]; if (!n) return; x += f === 'orange' ? -44 : 44; put('star', x, y - 19, .5, .5); ctx.font = '600 16px Mitr, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#5a3204'; ctx.fillText(n, x, y - 17); }
 function bar(x, y, p) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x - 44, y, 88, 13, 7); ctx.fill(); ctx.fillStyle = '#f0801f'; ctx.beginPath(); ctx.roundRect(x - 41, y + 3, Math.max(7, 82 * Math.min(1, p)), 7, 4); ctx.fill(); }
 const hop = (t, v = 9) => calm ? {} : { up: Math.abs(Math.sin(t * v)) * 13, rot: Math.sin(t * v) * .075 };
 function dusk() { const t = sim.time % 300 / 300; return Math.max(0, Math.min(1, (Math.sin((t - .32) * TAU) - .25) * 1.8)); } // a slow evening every five minutes
 function draw() {
   const s = L.k * dpr, { cy, W, H } = L, D = [], add = (y, f) => D.push([y, f]), eve = dusk(), lamp = L.qy + (L.land ? 10 : 84); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bg, 0, 0); ctx.setTransform(s, 0, 0, s, 0, 0);
+  const talk = [];
   for (const f of FRUITS) {
-    const p = L.plot[f];
-    if (S.lvl[f]) add(p.y + 20, () => { for (let i = 0; i < sim.ripe[f]; i++) { const [x, y] = spotOf(L, f, i), b = calm ? 0 : Math.sin(clock * 1.7 + i * 2) * 1.2; put(f, x, y + b, .5, .5); } });
+    const p = L.plot[f]; if (S.lvl[f]) talk.push(() => bedCall(f));
+    if (S.lvl[f]) add(p.y + 20, () => drawBed(f));
     else add(p.y, () => tag(p.x, p.y - 8, f, (p.w > 200 ? 'ปลดล็อก ' : '') + fmt(MENU[f].unlock)));
   }
   CATS.forEach((c, i) => {
@@ -87,7 +116,8 @@ function draw() {
     if (!S.lvl[c]) return; const w = sim.work[c], moving = w.path.length > 0;
     add(w.y, () => {
       const m = moving ? hop(clock + i, sim.bell > 0 ? 15 : 10) : w.st === 'make' && !calm ? { rot: Math.sin(clock * 16) * .022, sy: 1 + Math.sin(clock * 16) * .012 } : w.st === 'pick' && !calm ? { rot: Math.sin(clock * 9) * .07, up: Math.abs(Math.sin(clock * 9)) * 6 } : { sy: 1 + Math.sin(clock * 2 + i) * .01, rot: Math.sin(clock * 1.3 + i) * .012 };
-      if (w.pet > 0) { happy[c] = clock + .1; if (!moving && !calm) m.up = Math.abs(Math.sin(clock * 9)) * 12; } m.hide = w.y < L.backY + 4 && w.y > L.backY - 4 && Math.abs(w.x - L.cx[i]) < 60;
+      if (w.pet > 0) { happy[c] = clock + .1; if (!moving && !calm) m.up = Math.abs(Math.sin(clock * 9)) * 12; } if (w.nap > 0) { m.nap = 1; m.rot = calm ? .06 : .06 + Math.sin(clock * 1.2) * .03; m.up = -8; talk.push(() => { for (let k = 0; k < 3; k++) { const q = calm ? k / 3 : (clock * .5 + k / 3) % 1; ctx.globalAlpha = Math.min(1, (1 - q) * 2); ctx.font = `600 ${20 + q * 16}px Mitr, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.strokeStyle = '#4a5fa8'; ctx.strokeText('z', w.x + 44 + q * 26, w.y - 170 - q * 50); ctx.fillStyle = '#fff'; ctx.fillText('z', w.x + 44 + q * 26, w.y - 170 - q * 50); } ctx.globalAlpha = 1; }); }
+      m.hide = w.y < L.backY + 4 && w.y > L.backY - 4 && Math.abs(w.x - L.cx[i]) < 60;
       cat(c, w.x, w.y, m); const up = m.up || 0;
       if (w.st === 'serve') w.cups.forEach((q, j) => put('D' + c + (q.g.alt ? 1 : 0), w.x + (j - (w.cups.length - 1) / 2) * 27, w.y - 44 - up));
       if (w.st === 'toHome' && w.carry) put('bk' + c, w.x, w.y - 22 - up);
@@ -98,11 +128,11 @@ function draw() {
     CATS.forEach((c, i) => {
       const x = L.cx[i]; if (c === 'boss') {
         const B = sim.boss, j = B.busy && !calm ? Math.sin(clock * 60) * 1.5 : 0; put('blorange', x - L.sp * .36 + j, cy + 14); bellOnCounter(x + L.sp * .34, cy + 6);
-        if (B.busy) bar(x, cy - 16, B.t / makeTime(S, 'orange')); return tag(x, cy + 24, 'orange', `${B.stock}/${basketCap(S)}`, B.stock < 1);
+        if (B.busy) bar(x, cy - 16, B.t / makeTime(S, 'orange')); return tag(x, cy + 24, 'orange', `${B.stock}/${basketCap(S)}`, B.stock < 1), rareTag(x, cy + 24, 'orange');
       } if (!S.lvl[c]) return tag(x, cy + 58, c, 'รอเพื่อน');
       const w = sim.work[c], on = w.st === 'make', j = on && !calm ? Math.sin(clock * 60) * 1.5 : 0; for (let n = Math.min(2, S.up.blend); n >= 0; n--) put('bl' + c, x + L.sp * .33 - n * 32 + j, cy + 14 - n % 2 * 4);
       if (on) bar(x, cy + 18, w.t / makeTime(S, c));
-      tag(x, cy + 58, c, `${w.stock}/${basketCap(S)}`, w.stock < 1);
+      tag(x, cy + 58, c, `${w.stock}/${basketCap(S)}`, w.stock < 1); rareTag(x, cy + 58, c);
     });
     if (S.decor.pots) for (const d of [-1, 1]) put('pot', W / 2 + d * (L.cw / 2 + 6), cy + 126);
   });
@@ -110,10 +140,9 @@ function draw() {
   L.tables.forEach(([x, y], t) => { if (t >= n) return; for (const i of [t, t + 4]) if (i < n) add(y - 6, () => put('stool', L.seat[i].x, y + 14)); add(y + 12, () => { put(S.decor.cloth ? 'table1' : 'table0', x, y + 34); const g = [sim.seats[t], sim.seats[t + 4]]; g.forEach((q, j) => { if (q && q.st === 'drink') put('D' + q.f + (q.alt ? 1 : 0), x + (j ? 26 : -26), y - 26); }); }); });
   if (S.decor.box) { const x = L.land ? W * .5 + 128 : W * .5 + 122, y = L.qy + (L.laneY - L.qy) * .78; add(y, () => put('box', x, y)); }
   if (S.decor.lantern) for (const d of [-1, 1]) add(lamp - 4, () => put('lantern', W / 2 + d * 96, lamp));
-  const talk = [];
   for (const g of sim.guests) add(g.y, () => {
     const mv = g.path.length > 0, sit = g.st === 'wait' || g.st === 'drink', y = g.y - (sit ? 16 : 0), m = mv ? hop(clock + g.id, 11) : { up: g.st === 'drink' && !calm ? Math.abs(Math.sin(clock * 6)) * 4 : 0 };
-    if (!sit) soft(g.x, g.y - 2, 32, 8, .2); ctx.save(); ctx.translate(g.x, y - (m.up || 0) * .8); ctx.rotate(m.rot || 0); put((g.st === 'drink' || g.st === 'leave' ? 'h' : 'g') + g.kind, 0, 6); if (g.cup && g.st !== 'drink') put('D' + g.f + (g.alt ? 1 : 0), 0, -10); ctx.restore();
+    if (!sit) soft(g.x, g.y - 2, 32, 8, .2); ctx.save(); ctx.translate(g.x, y - (m.up || 0) * .8); ctx.rotate(m.rot || 0); put((g.st === 'drink' || g.st === 'leave' ? 'h' : 'g') + g.kind, 0, 6); if (g.vip) put('crown', 0, -124, .5, .5); if (g.cup && g.st !== 'drink') put(cupOf(g), 0, -10); ctx.restore();
     const at = sim.queue.indexOf(g);
     if (at >= 0 && (at === 0 || L.q[4][0] === L.q[0][0]) && g.x > 20) talk.push(() => bubble(g.x + 74, g.y - 92, 'd' + g.f + (g.alt ? 1 : 0)));
     if (!g.cup && (g.st === 'sit' || g.st === 'wait')) talk.push(() => bubble(g.x, y - 166, 'd' + g.f + (g.alt ? 1 : 0), Math.max(0, 1 - g.wait / 34)));
@@ -141,7 +170,7 @@ function drawFx() {
     const p = f.t / f.d; if (p < 0) continue; let x = f.x, y = f.y; ctx.globalAlpha = p > .75 ? Math.max(0, (1 - p) * 4) : 1;
     if (f.to) { const e = p * p * (3 - 2 * p); x += (f.to[0] - x) * e; y += (f.to[1] - y) * e - Math.sin(p * Math.PI) * (f.arc ?? 70); ctx.globalAlpha = 1; } else { x += (f.vx || 0) * f.t; y -= (f.v ?? 62) * f.t * (1 - p * .35); }
     if (f.s) put(f.s, x, y, .5, .5);
-    if (f.text) { ctx.font = `600 ${f.size || 28}px Mitr, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = f.edge || '#8a4a06'; ctx.strokeText(f.text, x, y); ctx.fillStyle = '#fff7da'; ctx.fillText(f.text, x, y); }
+    if (f.text) { ctx.font = `600 ${f.size || 28}px Mitr, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const hw = ctx.measureText(f.text).width / 2 + 10; x = Math.max(hw, Math.min(L.W - (L.land ? 120 / L.k : 0) - hw, x)); ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = f.edge || '#8a4a06'; ctx.strokeText(f.text, x, y); ctx.fillStyle = '#fff7da'; ctx.fillText(f.text, x, y); }
     ctx.globalAlpha = 1;
   }
 }
@@ -149,9 +178,12 @@ const hudAt = () => [70 / L.k, 30 / L.k], hearts = (x, y, n) => { for (let i = 0
 function on(ev, a, b, c) {
   if (ev === 'pay') { puff({ text: '+' + fmt(b), x: a.x, y: a.y - 150, d: 1.3 }); hearts(a.x, a.y - 112, a.happy); for (let i = 0; i < 3; i++) puff({ s: 'coin', x: a.x, y: a.y - 90, to: hudAt(), d: .7, t: -.1 * i }); sfx('coin'); setTimeout(() => bump('coins'), 700); }
   else if (ev === 'tip') { puff({ text: (c ? 'ทิป ×2  +' : '+') + fmt(Math.max(1, b)), x: a.x, y: a.y - 40, size: c ? 28 : 22, edge: c ? '#b3202f' : '#8a4a06' }); puff({ s: 'coin', x: a.x, y: a.y, to: hudAt(), d: .6 }); if (c) sfx('tip'); }
-  else if (ev === 'pick') { const [x, y] = spotOf(L, a.f, sim.ripe[a.f]); puff({ s: a.f, x, y, to: [a.x, a.y - 60], d: .35, arc: 40 }); }
-  else if (ev === 'roll') { const [x, y] = spotOf(L, a.f, sim.ripe[a.f]); puff({ s: a.f, x, y, to: [L.cx[a.i], L.cy + 20], d: .7, arc: 50 }); }
-  else if (ev === 'help') { const [x, y] = spotOf(L, a.f, sim.ripe[a.f]); puff({ s: 'big' + a.f, x, y, to: [L.cx[a.i], L.cy + 56], d: .55 }); sfx('pop'); }
+  else if (ev === 'pick') { const [x, y] = spotOf(L, a.f, b.i); puff({ s: a.f, x, y, to: [a.x, a.y - 60], d: .35, arc: 40 }); }
+  else if (ev === 'reap') { const [x, y] = spotOf(L, a.f, b.i); puff({ s: (c ? 'big' : '') + a.f, x, y, to: [L.cx[a.i], L.cy + (a.f === 'orange' ? 20 : 56)], d: c ? .55 : .7, arc: 50 }); if (c) { sfx('pluck'); if (b.q === 2) { puff({ s: 'star', x, y, d: 1 }); puff({ text: `${MENU[a.f].fruit}หายาก!`, x, y: y - 26, d: 1.5, edge: '#a8650a' }); sfx('tip'); } } }
+  else if (ev === 'sow') { const p = L.plot[a]; for (let i = 0; i < 4; i++) puff({ s: 'sprout', x: p.x + (i - 1.5) * p.w * .2, y: p.y - 8, v: 40, d: .55, t: -i * .04 }); if (b) sfx('sow'); }
+  else if (ev === 'water') { const p = L.plot[a], y = p.y - (TREES[a] ? 150 * treeK(p) : 70); for (let i = 0; i < 7; i++) puff({ s: 'drop', x: p.x + (i - 3) * p.w * .12, y, v: -110, d: .5, t: -(i * 3 % 7) * .04 }); if (b) sfx('water'); }
+  else if (ev === 'vip') say('ลูกค้า VIP มาแล้ว! กดปั่นเองเพื่อเสิร์ฟผลไม้หายาก', 1);
+  else if (ev === 'recipe') { sfx('level'); say(`สูตรใหม่ ${MIXES[a]}! โบนัส +${fmt(b)} และรายได้ทั้งร้าน +${MIX_BONUS * 100}%`, 1); }
   else if (ev === 'serve') { hearts(a.x, a.y - 130, 1); sfx('serve'); }
   else if (ev === 'hand') {
     puff({ text: '+' + fmt(b), x: a.x, y: a.y - 150, d: 1.3 }); for (let i = 0; i < 2 + c; i++) puff({ s: 'coin', x: a.x, y: a.y - 90, to: hudAt(), d: .7, t: -.08 * i }); setTimeout(() => bump('coins'), 700); sfx(c === 3 ? 'tip' : 'coin');
@@ -175,8 +207,8 @@ function note(f, t, d, type = 'sine', v = .2, to = out, slide) { const o = AC.cr
 const lastS = {};
 function sfx(n) {
   if (party) return;
-  if (!AC || !S.sfx || document.hidden) return; const t = AC.currentTime; if (t - (lastS[n] || -1) < .07) return; lastS[n] = t;
-  if (n === 'coin') { note(988, t, .09, 'triangle', .13); note(1319, t + .07, .22, 'triangle', .13); } else if (n === 'tip') [1047, 1319, 1568].forEach((f, i) => note(f, t + i * .05, .2, 'triangle', .15)); else if (n === 'pop') note(380, t, .11, 'sine', .28, out, 820); else if (n === 'serve') note(660, t, .14, 'sine', .14, out, 880); else if (n === 'ding') note(1760, t, .3, 'sine', .07);
+  if (!AC || !S.sfx || document.hidden) return; const t = AC.currentTime; if (t - (lastS[n] || -1) < (n === 'pluck' ? .035 : .07)) return; lastS[n] = t;
+  if (n === 'coin') { note(988, t, .09, 'triangle', .13); note(1319, t + .07, .22, 'triangle', .13); } else if (n === 'tip') [1047, 1319, 1568].forEach((f, i) => note(f, t + i * .05, .2, 'triangle', .15)); else if (n === 'pop') note(380, t, .11, 'sine', .28, out, 820); else if (n === 'pluck') { const f = 392 * 2 ** ([0, 2, 4, 7, 9][stroke ? stroke.n % 5 : 0] / 12 + (stroke ? Math.min(2, stroke.n / 5 | 0) : 0)); note(f, t, .13, 'triangle', .2, out, f * 1.5); } else if (n === 'sow') note(190, t, .16, 'sine', .3, out, 95); else if (n === 'water') for (let i = 0; i < 5; i++) note(900 + Math.random() * 700, t + i * .045, .09, 'sine', .08, out, 1900); else if (n === 'serve') note(660, t, .14, 'sine', .14, out, 880); else if (n === 'ding') note(1760, t, .3, 'sine', .07);
   else if (n === 'blend') note(95, t, .5, 'sawtooth', .025, out, 150); else if (n === 'purr') { note(540, t, .16, 'sine', .16, out, 820); note(820, t + .14, .26, 'sine', .14, out, 500); } else if (n === 'bell') for (let i = 0; i < 4; i++) { note(1568, t + i * .13, .5, 'sine', .15); note(3951, t + i * .13, .2, 'sine', .04); }
   else if (n === 'rush') [523, 659, 784, 1047].forEach((f, i) => note(f, t + i * .09, .2, 'triangle', .16)); else if (n === 'level' || n === 'buy') (n === 'buy' ? [659, 988] : [523, 659, 784, 1047, 1319]).forEach((f, i) => note(f, t + i * .08, .28, 'triangle', .15)); else if (n === 'no') note(220, t, .12, 'sine', .14, out, 170);
 }
@@ -264,8 +296,8 @@ function band() { // sixteenth-note sequencer, scheduled just ahead of the beat 
 $('dance').onclick = () => { wake(); startShow(); }; $('skip').onclick = endShow; $('cheer').onclick = () => cheer();
 
 /* ---------- the player's blending table: fruit, ice, hold to blend, topping ---------- */
-let bench = null, benchHum = null, benchArt = {};
-const HINT = { fruit: 'เลือกผลไม้ตามที่สั่ง', ice: 'ใส่น้ำแข็งให้ถูกปริมาณ', blend: 'กดค้างไว้ แล้วปล่อยตอนเข็มถึงโซนเขียว', top: 'แต่งหน้าแก้วแล้วเสิร์ฟเลย' };
+let bench = null, frozeAt = -99, benchHum = null, benchArt = {};
+const HINT = { fruit: 'เลือกผลไม้ตามที่สั่ง', fruit2: 'ใส่ผลไม้อีกอย่างที่สั่ง', any: 'เซอร์ไพรส์หน่อย! เลือกผลไม้อะไรก็ได้', any2: 'เลือกอีกอย่างมาผสมกัน', ice: 'ใส่น้ำแข็งให้ถูกปริมาณ', blend: 'กดค้างไว้ แล้วปล่อยตอนเข็มถึงโซนเขียว', top: 'แต่งหน้าแก้วแล้วเสิร์ฟเลย' };
 const GRADE = ['', 'พอดื่มได้', 'อร่อย!', 'เป๊ะมาก!'];
 const iceURL = n => icon('ice' + n, 64, 64, g => iceIcon(g, n)), topURL = t => icon('top' + t, 64, 64, TOP_ART[t]), fruitURL = f => icon('fr' + f, 64, 66, FRUIT_ART[f]);
 function openBench() {
@@ -273,28 +305,40 @@ function openBench() {
   $('bench').hidden = false; document.body.classList.add('mixing'); $('mix').setAttribute('aria-expanded', true); benchSize(); nextOrder();
 }
 function closeBench(lost) { // lost: the shop itself was reloaded, so there is no guest to hand back
-  if (!bench) return; hum(false); if (!lost) { sim.unclaim(); sim.handOpen = false; sim.combo = 0; }
+  if (!bench) return; hum(false); if (!lost) { if (stepOf(bench)) sim.putBack(bench.o.used); sim.unclaim(); sim.handOpen = false; sim.combo = 0; }
   bench = null; $('bench').hidden = true; document.body.classList.remove('mixing'); $('mix').setAttribute('aria-expanded', false); if (!lost) save(true);
 }
 function nextOrder() {
-  const b = bench, g = sim.claim(); hum(false); Object.assign(b, { g, t: 0, i: 0, slips: 0, level: 0, hold: false, has: {}, stars: 0, pay: 0, o: g && handOrder(S, sim.combo) }); benchUI();
+  const b = bench, g = sim.claim(); hum(false); Object.assign(b, { g, t: 0, i: 0, slips: 0, level: 0, hold: false, has: {}, stars: 0, pay: 0, o: g && handOrder(S, sim.combo, g) }); benchUI();
 }
 const stepOf = b => b.g && b.i < b.o.steps.length ? b.o.steps[b.i] : '';
 function benchUI() {
   const b = bench, st = stepOf(b); $('combo').textContent = sim.combo > 1 ? `คอมโบ ${sim.combo}  ×${comboMul(sim.combo).toFixed(1)}` : 'โต๊ะปั่นน้ำ'; $('combo').className = sim.combo > 1 ? 'hot' : '';
   if (!b.g) { $('ticket').innerHTML = ''; $('hint').textContent = 'กำลังรอลูกค้าคนต่อไป'; $('picks').innerHTML = ''; return; }
-  const o = b.o, chip = { fruit: () => [fruitURL(b.g.f), MENU[b.g.f].fruit], ice: () => [iceURL(o.ice), ICE[o.ice]], top: () => [topURL(o.top), TOPS[o.top]] };
+  const o = b.o, wish = n => () => o.want[n] ? [fruitURL(o.want[n]), MENU[o.want[n]].fruit + (o.kind === 'vip' ? 'หายาก' : '')] : [anyURL(), 'อะไรก็ได้'], chip = { fruit: wish(0), fruit2: wish(1), any: wish(0), any2: wish(1), ice: () => [iceURL(o.ice), ICE[o.ice]], top: () => [topURL(o.top), TOPS[o.top]] };
   $('ticket').innerHTML = o.steps.filter(s => chip[s]).map(s => { const [src, name] = chip[s](), k = o.steps.indexOf(s); return `<span class="${k < b.i ? 'ok' : k === b.i ? 'now' : ''}"><img src="${src}" alt="">${name}</span>`; }).join('');
-  if (!st) { $('hint').textContent = ''; $('picks').innerHTML = `<div class="grade g${b.stars}"><b>${'★'.repeat(b.stars)}<s>${'★'.repeat(3 - b.stars)}</s></b><span>${GRADE[b.stars]}</span><em>+${fmt(b.pay)}</em></div>`; return; }
-  $('hint').textContent = HINT[st];
-  const pick = (v, src, name) => `<button type="button" data-pick="${v}"><img src="${src}" alt=""><span>${name}</span></button>`;
-  $('picks').innerHTML = st === 'fruit' ? openFruits(S).map(f => pick(f, fruitURL(f), MENU[f].fruit)).join('') : st === 'ice' ? ICE.map((n, i) => pick(i, iceURL(i), n.replace('น้ำแข็ง', ''))).join('') : st === 'top' ? Object.keys(TOPS).map(t => pick(t, topURL(t), TOPS[t])).join('')
+  if (!st) { $('hint').textContent = ''; $('picks').innerHTML = `<div class="grade g${b.stars}"><b>${'★'.repeat(b.stars)}<s>${'★'.repeat(3 - b.stars)}</s></b><span>${GRADE[b.stars]}</span><em>+${fmt(b.pay)}</em><small>${gradeNote(o)}</small></div>`; return; }
+  $('hint').textContent = o.kind === 'vip' && st === 'fruit' ? 'ลูกค้า VIP ขอผลไม้หายากที่คุณเก็บไว้' : HINT[st];
+  const pick = (v, src, name, sub = '', off = '') => `<button type="button" data-pick="${v}" ${off}><img src="${src}" alt=""><span>${name}</span>${sub}</button>`;
+  $('picks').innerHTML = FRUIT_STEP[st] ? openFruits(S).map(f => pick(f, fruitURL(f), f === 'straw' ? 'สตรอว์<br>เบอร์รี' : MENU[f].fruit, stockNote(f), o.used.some(u => u.f === f) ? 'disabled' : '')).join('') : st === 'ice' ? ICE.map((n, i) => pick(i, iceURL(i), n.replace('น้ำแข็ง', ''))).join('') : st === 'top' ? Object.keys(TOPS).map(t => pick(t, topURL(t), TOPS[t])).join('')
     : `<div id="meter" aria-hidden="true"><i class="zone" style="left:${(o.zone - o.half) * 100}%;width:${o.half * 200}%"></i><i class="gold" style="left:${(o.zone - o.half * .42) * 100}%;width:${o.half * 84}%"></i><b id="needle"></b></div><button id="blendB" type="button">กดค้างเพื่อปั่น</button>`;
 }
+const FRUIT_STEP = { fruit: 1, fruit2: 1, any: 1, any2: 1 }, anyURL = () => icon('any', 64, 64, g => { FRUITS.slice(0, 3).forEach((f, i) => { g.save(); g.translate([2, 28, 14][i], [4, 4, 28][i]); g.scale(.54, .54); FRUIT_ART[f](g); g.restore(); }); });
+function stockNote(f) { // what this fruit will bring to the glass
+  const o = bench.o, w = sim.store(f), a = o.used[0]; if (a?.f === f) return '<small>ใส่แล้ว</small>';
+  if (stepOf(bench) === 'any2' && !S.mix[mixKey(a.f, f)]) return '<small class="new">สูตรใหม่!</small>'; if (o.kind === 'vip' && f === o.want[0]) return `<small class="new">หายาก ${S.rare[f]}</small>`;
+  return w.juicy ? `<small class="juicy">ฉ่ำ ${w.juicy}</small>` : w.stock ? `<small>มี ${w.stock}</small>` : '<small class="cold">แช่แข็ง</small>';
+}
+const gradeNote = o => { const q = quality(o), k = o.want.length > 1 && mixKey(...o.want); return [k && MIXES[k], o.kind === 'vip' ? `ผลหายาก ×${WORTH[2]}` : q > 1 ? `ผลฉ่ำ ×${+q.toFixed(2)}` : q < 1 ? `แช่แข็ง ×${+q.toFixed(2)}` : ''].filter(Boolean).join(' · '); };
 function pickOne(v, el) {
-  const b = bench, st = stepOf(b); if (!st || st === 'blend') return; const want = st === 'fruit' ? b.g.f : st === 'ice' ? String(b.o.ice) : b.o.top;
+  const b = bench, st = stepOf(b), o = b.o; if (!st || st === 'blend') return;
+  if (FRUIT_STEP[st]) { // the two fruits of a mix can go in either way round
+    if (o.used.some(u => u.f === v)) return; if (o.kind === 'free') { o.want.push(v); b.g.f = o.want[0]; b.g.alt = false; } else if (st === 'fruit' && v === o.want[1]) o.want.reverse();
+    if (v === o.want[o.used.length]) { const q = sim.useBest(v, o.kind); o.used.push({ f: v, q }); if (q < 0 && clock > frozeAt + 60) { frozeAt = clock; say(`${MENU[v].fruit}หมด ใช้แช่แข็งไปก่อน เก็บสดในสวนได้ราคาดีกว่า`); } }
+  }
+  const want = FRUIT_STEP[st] ? o.want[st.endsWith('2') ? 1 : 0] : st === 'ice' ? String(b.o.ice) : b.o.top;
   if (v !== want) { b.slips++; b.sad = b.t + .7; sfx('no'); el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); $('hint').textContent = 'ยังไม่ใช่อันนี้ ดูใบสั่งอีกที'; return; }
-  b.has[st] = b.t; sfx('pop'); b.i++; if (stepOf(b)) benchUI(); else finish();
+  b.has[FRUIT_STEP[st] ? st.endsWith('2') ? 'fruit2' : 'fruit' : st] = b.t; sfx('pop'); b.i++; if (stepOf(b)) benchUI(); else finish();
 }
 function hold(on) {
   const b = bench; if (!b || stepOf(b) !== 'blend' || b.hold === on) return; b.hold = on; $('blendB')?.classList.toggle('on', on); hum(on);
@@ -303,7 +347,7 @@ function hold(on) {
 }
 const needle = () => { const n = $('needle'); if (n) n.style.left = bench.level * 100 + '%'; };
 function finish() {
-  const b = bench; b.stars = handStars(b.o, b.mix, b.slips); b.doneAt = b.t; b.kind = b.g.kind; b.pay = sim.handServe(b.stars); b.i = b.o.steps.length; benchUI(); hud();
+  const b = bench; b.stars = handStars(b.o, b.mix, b.slips); b.doneAt = b.t; b.kind = b.g.kind; b.pay = sim.handServe(b.stars, b.o); b.i = b.o.steps.length; benchUI(); hud();
   const [n, s] = [[0, 0], [4, 'coin'], [8, 'coin'], [16, 'heart']][b.stars]; for (let i = 0; i < n; i++) b.bits.push({ s: i % 3 ? 'coin' : s, x: 400, y: 120, vx: (Math.random() - .5) * 330, vy: -140 - Math.random() * 210, t: 0 });
 }
 function hum(on) { // blender motor; the pitch climbs with the needle so it can be played by ear
@@ -314,6 +358,7 @@ function hum(on) { // blender motor; the pitch climbs with the needle so it can 
 function stepBench(dt) {
   const b = bench; b.t += dt; for (const f of b.bits) { f.t += dt; f.vy += 520 * dt; f.x += f.vx * dt; f.y += f.vy * dt; } b.bits = b.bits.filter(f => f.t < 1.4);
   if (!b.g) { if (b.t > .4) nextOrder(); return; }
+  if (FRUIT_STEP[stepOf(b)]) { const k = openFruits(S).map(stockNote).join(); if (b.seen !== k) { b.seen = k; $('picks').querySelectorAll('[data-pick]').forEach(e => { e.querySelector('small').outerHTML = stockNote(e.dataset.pick); }); } } // picking in the garden shows up here at once
   if (b.hold) { b.level = Math.min(1, b.level + dt / b.o.time); needle(); if (b.level >= 1) hold(false); }
   if (!stepOf(b) && b.t - b.doneAt > (b.stars === 3 ? 1.15 : .95)) nextOrder();
 }
@@ -329,25 +374,26 @@ function drawBench() {
   x.save(); x.beginPath(); x.rect(0, 0, W, tb + 4); x.clip();
   const up = joy && !calm ? Math.abs(Math.sin(b.t * 9)) * 12 : 0, C = A.cat[joy ? 1 : 0]; im(C, o0 + 462 - C.lw / 2, tb - 196 - up + (calm ? 0 : Math.sin(b.t * 2) * 1.5), C.lw, 262);
   if (b.g) { const p = Math.min(1, b.t / .3), out = done ? Math.max(0, b.t - b.doneAt - .75) * 900 : 0, gy = tb - 158 - (joy && !calm ? Math.abs(Math.sin(b.t * 9 + 1)) * 14 : 0); im(A.guest[b.g.kind][joy ? 1 : 0], o0 + 8 - (1 - p * (2 - p)) * 230 - out + (b.sad > b.t && !calm ? Math.sin(b.t * 45) * 5 : 0), gy); }
+  if (b.g && b.g.vip && !done) im(sprites.crown, o0 + 70, tb - 176, 58, 50);
   x.restore();
   if (b.g && !done) { const left = Math.max(0, 1 - b.g.wait / HAND.patience); x.fillStyle = '#fff'; x.beginPath(); x.roundRect(o0 + 44, 12, 112, 18, 9); x.fill(); x.fillStyle = left > .5 ? '#4f9f45' : left > .2 ? '#f0a01f' : '#e2574e'; x.beginPath(); x.roundRect(o0 + 47, 15, Math.max(12, 106 * left), 12, 6); x.fill(); }
   // blender: chunks and ice drop in, then melt into juice as the needle climbs
   const bx = o0 + 196 + wob, by = H - 256; im(A.base, bx, by);
   if (b.g && b.has.fruit !== undefined) {
-    const f = b.g.f, lv = done || st === 'top' ? 1 : Math.min(1, b.level * 1.6), pour = done ? Math.max(0, 1 - (b.t - b.doneAt) * 4) : 1; x.save(); x.translate(bx, by); x.clip(P(JAR));
-    if (lv > 0) { const y = 160 - (34 + 62 * lv) * pour, w = b.hold && !calm ? 9 : 2; x.fillStyle = PULP[f]; x.beginPath(); x.moveTo(0, 170); for (let i = 0; i <= 16; i++) x.lineTo(i * 10, y + Math.sin(i * .8 + b.t * 16) * w - (b.hold && !calm ? Math.cos((i - 8) / 8 * 1.5) * -14 : 0)); x.lineTo(160, 170); x.fill(); x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(46 + (i * 29 + b.t * (b.hold ? 160 : 8)) % 70, y + 16 + i * 9 % 44, 3 + i % 3, 0, TAU); x.fill(); } }
-    if (lv < 1) { x.globalAlpha = 1 - lv; const fall = (t, i) => Math.min(0, -170 + Math.max(0, t - i * .06) * 900); [[36, 100], [74, 104], [54, 66]].forEach(([l, t], i) => im(A.fruit[f], l + (b.hold ? Math.sin(b.t * 40 + i * 2) * 7 : 0), t + fall(b.t - b.has.fruit, i), 50, 52)); if (b.has.ice !== undefined && b.o.ice) { x.save(); x.translate(0, fall(b.t - b.has.ice, 0)); cubes(x, 62, 88, b.o.ice, 15); x.restore(); } x.globalAlpha = 1; }
+    const f = b.o.want[0], f2 = b.has.fruit2 !== undefined && b.o.want[1], lv = done || st === 'top' ? 1 : Math.min(1, b.level * 1.6), pour = done ? Math.max(0, 1 - (b.t - b.doneAt) * 4) : 1; x.save(); x.translate(bx, by); x.clip(P(JAR));
+    if (lv > 0) { const y = 160 - (34 + 62 * lv) * pour, w = b.hold && !calm ? 9 : 2; x.fillStyle = f2 ? mix(PULP[f], PULP[f2], .5) : PULP[f]; x.beginPath(); x.moveTo(0, 170); for (let i = 0; i <= 16; i++) x.lineTo(i * 10, y + Math.sin(i * .8 + b.t * 16) * w - (b.hold && !calm ? Math.cos((i - 8) / 8 * 1.5) * -14 : 0)); x.lineTo(160, 170); x.fill(); x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(46 + (i * 29 + b.t * (b.hold ? 160 : 8)) % 70, y + 16 + i * 9 % 44, 3 + i % 3, 0, TAU); x.fill(); } }
+    if (lv < 1) { x.globalAlpha = 1 - lv; const fall = (t, i) => Math.min(0, -170 + Math.max(0, t - i * .06) * 900); [[36, 100], [74, 104], [54, 66]].forEach(([l, t], i) => im(A.fruit[i && f2 ? f2 : f], l + (b.hold ? Math.sin(b.t * 40 + i * 2) * 7 : 0), t + fall(b.t - (i && f2 ? b.has.fruit2 : b.has.fruit), i), 50, 52)); if (b.has.ice !== undefined && b.o.ice) { x.save(); x.translate(0, fall(b.t - b.has.ice, 0)); cubes(x, 62, 88, b.o.ice, 15); x.restore(); } x.globalAlpha = 1; }
     x.restore();
   }
   im(A.glass, bx, by);
   if (b.g && (st === 'top' || done)) { // the finished glass
-    const key = b.g.f + (b.o.ice || 0) + (done ? b.o.top || '' : ''), c = A.cups[key] ||= (rand = rng(12), mk(64, 92, s * 1.75, g => handCup(g, b.g.f, b.o.ice || 0, done ? b.o.top : ''))), q = done ? b.t - b.doneAt : 0, go = Math.max(0, q - .45) * 2.6, e = Math.min(1, go), pop = done && !calm ? 1 + Math.max(0, .22 - q) * .9 : 1, X = o0 + 372 - e * 268, Y = H - 20 - Math.sin(e * Math.PI) * 60;
+    const key = b.o.want.join('+') + (b.o.ice || 0) + (done ? b.o.top || '' : ''), c = A.cups[key] ||= (rand = rng(12), mk(64, 92, s * 1.75, g => handCup(g, b.o.want[0], b.o.ice || 0, done ? b.o.top : '', b.o.want[1]))), q = done ? b.t - b.doneAt : 0, go = Math.max(0, q - .45) * 2.6, e = Math.min(1, go), pop = done && !calm ? 1 + Math.max(0, .22 - q) * .9 : 1, X = o0 + 372 - e * 268, Y = H - 20 - Math.sin(e * Math.PI) * 60;
     if (go < 1.4) im(c, X - 56 * pop, Y - 161 * pop, 112 * pop, 161 * pop);
   }
   if (done) { x.font = '600 46px Mitr, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 11; x.lineJoin = 'round'; x.strokeStyle = b.stars === 3 ? '#a11a2b' : b.stars === 2 ? '#2a6127' : '#7a5a45'; const y = 52 - (calm ? 0 : Math.max(0, .2 - (b.t - b.doneAt)) * 90); x.strokeText(GRADE[b.stars], W / 2, y); x.fillStyle = '#fff7da'; x.fillText(GRADE[b.stars], W / 2, y); }
   for (const f of b.bits) { x.globalAlpha = Math.min(1, (1.4 - f.t) * 2); const c = sprites[f.s]; x.drawImage(c, o0 + f.x - 16, f.y - 16, 32, 32 * c.h / c.w); } x.globalAlpha = 1;
 }
-$('mix').onclick = () => { wake(); if (bench) closeBench(); else openBench(); }; $('benchX').onclick = () => closeBench();
+$('mix').onclick = () => { wake(); if (bench) closeBench(); else openBench(); }; $('benchX').onclick = () => closeBench(); $('book').onclick = () => { wake(); hold(false); recipes(); };
 $('picks').addEventListener('click', e => { const p = e.target.closest('[data-pick]'); wake(); if (p && bench) pickOne(p.dataset.pick, p); });
 $('picks').addEventListener('pointerdown', e => { if (e.target.id !== 'blendB') return; e.preventDefault(); wake(); try { e.target.setPointerCapture(e.pointerId); } catch {} hold(true); });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => hold(false)); $('picks').addEventListener('contextmenu', e => e.preventDefault());
@@ -359,7 +405,7 @@ addEventListener('keyup', e => { if (e.key === ' ') hold(false); }); addEventLis
 const icons = {}, icon = (k, w, h, fn, s = 2) => icons[k] ||= (rand = rng(9), mk(w, h, s, fn).toDataURL());
 const drinkIcon = (f, a) => icon('d' + f + a, 64, 86, DRINK_ART[f + a]);
 function upIcon(k) {
-  if (k === 'hand') return icon('mix', 64, 64, mixIcon);
+  if (k === 'hand') return icon('mix', 64, 64, mixIcon); if (k === 'helper') return icon('can', 64, 64, helperIcon);
   const pair = (a, b) => g => { a(g); g.save(); g.translate(34, 34); g.scale(.5, .5); b(g); g.restore(); };
   return { speed: () => icon('u1', 62, 98, g => blender(g, 'straw')), blend: () => icon('u2', 100, 100, g => { blender(g, 'melon'); g.translate(38, 2); blender(g, 'pine'); }), seats: () => icon('u3', 74, 50, stool), basket: () => icon('u4', 90, 72, g => basket(g, 'straw')),
     walk: () => icon('u5', 64, 64, g => { for (const [x, y] of [[20, 40], [44, 22]]) { ball(g, x, y + 4, 9, 7, '#f08a2c'); for (const d of [-9, 0, 9]) ball(g, x + d, y - 8 - (d ? 0 : 3), 4, 4.6, '#f08a2c'); } }), garden: () => icon('u6', 106, 70, g => { bush(g, '#6fae48'); for (const [x, y] of [[20, 26], [48, 12], [66, 34]]) { g.save(); g.translate(x, y); g.scale(.4, .4); FRUIT_ART.straw(g); g.restore(); } }) }[k]();
@@ -386,7 +432,7 @@ const VIEWS = {
     }).join('') + '<h3>สถานีและสวน</h3>' + Object.keys(UPS).map(k => { const u = UPS[k], n = S.up[k], full = n >= u.max; return `<div class="row"><img src="${upIcon(k)}" alt=""><div><b>${u.name} ${n}/${u.max}</b><small>${u.info(n)}${full ? '' : `<br>ถัดไป: ${u.info(n + 1)}`}</small></div>${btn('up:' + k, upCost(S, k), 'อัปเกรด', full && 'เต็มแล้ว')}</div>`; }).join('');
   },
   wear() {
-    $('extra').innerHTML = ''; const w = S.wear[who] || {}, nm = { boss: 'แมวส้มผมบ็อบ', straw: 'แมวชมพู', melon: 'แมวเขียว', pine: 'แมวเหลือง', mango: 'แมวน้ำเงิน' };
+    $('extra').innerHTML = ''; const w = S.wear[who] || {}, nm = Object.fromEntries(CATS.map(c => [c, MENU[c === 'boss' ? 'orange' : c].cat]));
     return `<div id="stage"><canvas id="doll" aria-label="ตัวอย่างชุดของ${nm[who]}"></canvas><div><div id="who">${CATS.map(c => `<button type="button" data-act="who:${c}" class="${c === who ? 'on' : ''}" ${c !== 'boss' && !S.lvl[c] ? 'disabled' : ''} aria-label="${nm[c]}"><img src="${face(c)}" alt=""></button>`).join('')}</div><p><b>${nm[who]}</b>ซื้อครั้งเดียว ใส่ได้ทุกตัว แตะซ้ำเพื่อถอด</p></div></div>` +
       Object.entries(SLOTS).map(([sl, t]) => `<h3>${t}</h3><div class="grid">${Object.entries(WEAR).filter(([, v]) => v.slot === sl).map(([id, v]) => { const own = S.own[id], use = w[sl] === id; return `<button type="button" class="tile${use ? ' on' : ''}" data-act="wear:${id}" ${own || v.gift ? '' : `data-cost="${v.cost}"`} aria-pressed="${use}"><img src="${wearThumb(who, id)}" alt=""><span>${v.name}</span><em>${use ? 'ใส่อยู่' : own ? 'ใส่' : v.gift ? 'ของขวัญวันที่ 7' : fmt(v.cost) + ' เหรียญ'}</em></button>`; }).join('')}</div>`).join('');
   },
@@ -417,7 +463,7 @@ const spend = c => { if (c > S.coins) { sfx('no'); say(`ขาดอีก ${fmt
 const ACT = {
   bulk(n) { bulk = n === 'max' ? n : +n; }, who(c) { who = c; },
   menu(f) { const { n, c } = menuBulk(S, f, bulk), a = S.lvl[f]; if (!spend(c)) return; S.lvl[f] += n; const m = MILES.find(q => a < q && S.lvl[f] >= q); sim.pet(f === 'orange' ? 'boss' : f); if (m) say(`${MENU[f].fruit} Lv.${m} ราคาคูณ 2${m === ALT_LEVEL && MENU[f].drinks[1] ? ' เปิดเมนู' + MENU[f].drinks[1] + 'แล้ว' : ''}`, 1); },
-  unlock(f) { if (!spend(MENU[f].unlock)) return; S.lvl[f] = 1; const w = sim.work[f]; w.x = L.cx[w.i]; w.y = L.backY; w.path = []; paint(); show(''); sfx('level'); sim.pet(f); modal(`<canvas class="cast" id="cast"></canvas><h2>${MENU[f].cat}เข้าทีมแล้ว!</h2><p>${MENU[f].drinks[0]}พร้อมเสิร์ฟ<br>${MENU[f].perk}</p><button class="buy wide" type="button" data-close>เริ่มงานกันเลย</button>`, [f]); },
+  unlock(f) { if (!spend(MENU[f].unlock)) return; S.lvl[f] = 1; const w = sim.work[f]; w.x = L.cx[w.i]; w.y = L.backY; w.path = []; paint(); show(''); sfx('level'); sim.pet(f); modal(`<canvas class="cast" id="cast"></canvas><h2>${MENU[f].cat} เข้าทีมแล้ว!</h2><p>${MENU[f].drinks[0]}พร้อมเสิร์ฟ<br>${MENU[f].perk}</p><button class="buy wide" type="button" data-close>เริ่มงานกันเลย</button>`, [f]); },
   up(k) { if (S.up[k] < UPS[k].max && spend(upCost(S, k))) S.up[k]++; },
   wear(id) { const v = WEAR[id]; if (!S.own[id]) { if (v.gift) return say('รับได้จากของขวัญวันที่ 7'); if (!spend(v.cost)) return; S.own[id] = 1; } const w = S.wear[who] ||= {}; if (w[v.slot] === id) delete w[v.slot]; else { w[v.slot] = id; sim.pet(who); } },
   decor(k) { if (!(k in S.decor)) { if (!spend(DECOR[k].cost)) return; S.decor[k] = 1; say(`วาง${DECOR[k].name}แล้ว`, 1); } else S.decor[k] = S.decor[k] ? 0 : 1; paint(); },
@@ -429,10 +475,13 @@ for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { wa
 $('bell').onclick = () => { wake(); if (!sim.ring()) sfx('no'); hud(); };
 $('goal').onclick = () => { wake(); const g = goalAt(S); const [a, b] = g.p(S); if (a < b) return say(g.t, 1); sim.earn(g.r); S.goal++; sfx('level'); say(`รับรางวัล ${fmt(g.r)} เหรียญ`, 1); for (let i = 0; i < 6; i++) puff({ s: 'coin', x: L.W / 2 + (i - 3) * 30, y: 110 / L.k, to: hudAt(), d: .7, t: -i * .05 }); save(true); hud(); };
 const onoff = k => `<div class="set"><span>${k === 'sfx' ? 'เสียงเอฟเฟกต์' : 'ดนตรี'}</span><button class="buy ${S[k] ? '' : 'no'}" type="button" data-tog="${k}" aria-pressed="${!!S[k]}">${S[k] ? 'เปิดอยู่' : 'ปิดอยู่'}</button></div>`;
-function settings(sure) { modal(`<h2>ตั้งค่า</h2>${onoff('music')}${onoff('sfx')}<p class="note">กดปั่นเองหรือแตะลูกค้าในแถวเพื่อทำน้ำให้เอง ได้ราคาสูงสุด 3 เท่า แตะผลไม้ในสวนเพื่อช่วยเก็บ แตะแมวเพื่อลูบให้ทำงานไวขึ้น แตะทิปบนโต๊ะเพื่อรับสองเท่า และกดโชว์เต้นได้ทุก ${SHOW_CD / 60} นาที</p>${sure ? '<p>ลบความคืบหน้าทั้งหมดและเริ่มร้านใหม่ ย้อนกลับไม่ได้</p><button class="buy wide" type="button" style="background:#b3202f;box-shadow:0 4px 0 #741018" data-reset="2">ยืนยันเริ่มใหม่</button>' : '<button class="buy max wide" type="button" data-reset="1">เริ่มเกมใหม่</button>'}<button class="buy wide" type="button" data-close>กลับไปที่ร้าน</button>`); }
+function settings(sure) { modal(`<h2>ตั้งค่า</h2>${onoff('music')}${onoff('sfx')}<p class="note">กดปั่นเองหรือแตะลูกค้าในแถวเพื่อทำน้ำให้เอง ได้ราคาสูงสุด 3 เท่า ในสวน ลากนิ้วเก็บผลสุก แตะแปลงว่างเพื่อปลูก และรดน้ำตอนมีหยดน้ำเพื่อให้ได้ผลฉ่ำกับผลหายาก แตะแมวเพื่อลูบให้ทำงานไวขึ้น แตะทิปบนโต๊ะเพื่อรับสองเท่า และกดโชว์เต้นได้ทุก ${SHOW_CD / 60} นาที</p>${sure ? '<p>ลบความคืบหน้าทั้งหมดและเริ่มร้านใหม่ ย้อนกลับไม่ได้</p><button class="buy wide" type="button" style="background:#b3202f;box-shadow:0 4px 0 #741018" data-reset="2">ยืนยันเริ่มใหม่</button>' : '<button class="buy max wide" type="button" data-reset="1">เริ่มเกมใหม่</button>'}<button class="buy wide" type="button" data-close>กลับไปที่ร้าน</button>`); }
+function recipes() {
+  modal(`<h2>สมุดสูตร ${mixCount(S)}/${Object.keys(MIXES).length}</h2><p>รอลูกค้าที่ขอเซอร์ไพรส์ แล้วจับคู่ผลไม้ที่ยังไม่เคยลอง ทุกสูตรเพิ่มรายได้ทั้งร้าน ${MIX_BONUS * 100}%</p><div class="book">${Object.keys(MIXES).map(k => { const [a, b] = k.split('+'), got = S.mix[k]; return `<div class="${got ? 'got' : ''}"><img src="${icon('m' + k, 64, 86, g => cup(g, a, b))}" alt=""><span>${got ? MIXES[k] : `${MENU[a].fruit} + ${S.lvl[a] && S.lvl[b] ? '?' : 'ยังล็อกอยู่'}`}</span></div>`; }).join('')}</div><button class="buy wide" type="button" data-close>ปิดสมุด</button>`);
+}
 $('gear').onclick = () => { wake(); settings(); };
 function modal(html, cast) {
-  const m = $('modal'); $('modalB').innerHTML = html; const c = $('cast'); if (c) { c.width = 680; c.height = 330; const g = c.getContext('2d'); cast.forEach((k, i) => { const d = dressed(k, S.wear[k], 2), n = cast.length, z = (n > 1 ? 250 : 320) / d.height * (k === 'boss' ? 1.12 : 1), x = 340 + (i - (n - 1) / 2) * Math.min(132, 640 / n); shadow(g, x, 318, 62, 9, .3); g.imageSmoothingQuality = 'high'; g.drawImage(d, x - (FIT[k].neck[0] - ART.cats[k].x0) * ART.s * z, 324 - d.height * z, d.width * z, d.height * z); }); }
+  const m = $('modal'); $('modalB').innerHTML = html; $('modalB').scrollTop = 0; const c = $('cast'); if (c) { c.width = 680; c.height = 330; const g = c.getContext('2d'); cast.forEach((k, i) => { const d = dressed(k, S.wear[k], 2), n = cast.length, z = (n > 1 ? 250 : 320) / d.height * (k === 'boss' ? 1.12 : 1), x = 340 + (i - (n - 1) / 2) * Math.min(132, 640 / n); shadow(g, x, 318, 62, 9, .3); g.imageSmoothingQuality = 'high'; g.drawImage(d, x - (FIT[k].neck[0] - ART.cats[k].x0) * ART.s * z, 324 - d.height * z, d.width * z, d.height * z); }); }
   if (!m.open) m.showModal();
 }
 $('modal').addEventListener('click', e => { const t = e.target, d = t.closest('button')?.dataset; if (t === $('modal') && !$('modal').querySelector('[data-take]')) return $('modal').close(); if (!d) return; wake(); if (d.tog) { S[d.tog] = S[d.tog] ? 0 : 1; save(); settings(); } if (d.reset === '1') settings(1); if (d.reset === '2') { S = newSave(); owed = 0; start(); save(true); $('modal').close(); } if ('take' in d) claim(); if ('close' in d || 'take' in d) $('modal').close(); });
@@ -444,15 +493,38 @@ function welcomeBack(sec) {
   if (party) endShow(); owed += v; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); show(''); modal(`<canvas class="cast" id="cast"></canvas><h2>กลับมาแล้วเหรอ!</h2><p>ระหว่าง ${h ? h + ' ชั่วโมง ' : ''}${m} นาทีที่คุณไม่อยู่ แก๊งแมวช่วยกันขายน้ำผลไม้ได้</p><div class="sum"><img src="${coinURL()}" alt="">${fmt(owed)}</div>${sec > OFF_CAP ? `<p class="note">สะสมเต็ม ${OFF_CAP / 3600} ชั่วโมงแล้ว</p>` : ''}<button class="buy wide" type="button" data-take>เก็บเหรียญ</button>`, CATS.filter(c => c === 'boss' || S.lvl[c]));
 }
 
-/* ---------- touching the garden ---------- */
+/* ---------- touching the garden: one stroke can water, sow and pick across every bed ---------- */
+let stroke = null; // { id, x, y, n picked, done: beds emptied by this stroke, told: already said the counter is full }
+function tend(x, y, first) { // true when something in a bed answered
+  for (const f of FRUITS) {
+    const p = L.plot[f], b = sim.bed[f]; if (!S.lvl[f] || Math.abs(p.x - x) > p.w / 2 + 8 || y > p.y + 42 || y < p.y - (TREES[f] ? 185 * treeK(p) : 74)) continue;
+    if (!b.sown) { if (!stroke.done.has(f)) { stroke.did = true; return sim.sow(f, true); } return false; }
+    if (b.dry) { stroke.did = true; return sim.water(f, true); }
+    if (b.p < 1) return false;
+    const near = b.on.map((o, k) => { const [a, c] = spotOf(L, f, o.i); return [Math.abs(a - x) + (first ? Math.abs(c - y) * .4 : 0), o]; }).sort((a, c) => a[0] - c[0]), hit = near.filter(([d], k) => d < 36 || first && !k); // a stroke clears whatever is above or below the finger, so low sweeps reach tree fruit too
+    let any = false;
+    for (const [, o] of hit) if (sim.reap(f, b.on.indexOf(o), true)) { any = true; stroke.n++; } else if (!stroke.told) { stroke.told = true; say(`ลัง${MENU[f].fruit}เต็มแล้ว ปั่นขายก่อนนะ`, 1); }
+    if (!b.sown) stroke.done.add(f); if (any) stroke.did = true; return any || hit.length > 0;
+  }
+  return false;
+}
+const world = e => [e.clientX / L.k, e.clientY / L.k];
 cv.addEventListener('pointerdown', e => {
-  wake(); if (party) return cheer(e.clientX / party.T.k, e.clientY / party.T.k); const x = e.clientX / L.k, y = e.clientY / L.k, near = (a, b, r) => Math.hypot(a - x, b - y) < r;
+  wake(); if (party) return cheer(e.clientX / party.T.k, e.clientY / party.T.k); const [x, y] = world(e), near = (a, b, r) => Math.hypot(a - x, b - y) < r;
+  stroke = { id: e.pointerId, x, y, n: 0, done: new Set(), told: false }; try { cv.setPointerCapture(e.pointerId); } catch {}
   const t = sim.tips.find(t => near(t.x, t.y - 4, 48)); if (t) return sim.takeTip(t, true);
+  if (tend(x, y, true)) return;
   const q = sim.guests.find(g => g.st === 'queue' && Math.abs(g.x - x) < 52 && y < g.y + 8 && y > g.y - 138); if (q && !bench) return openBench();
   const hit = CATS.map((c, i) => c === 'boss' ? [c, L.cx[2], L.backY] : [c, sim.work[c].x, sim.work[c].y]).filter(([c, a, b]) => (c === 'boss' || S.lvl[c]) && Math.abs(a - x) < 58 && y < b - 10 && y > b - L.CH && !(b === L.backY && y > L.cy + 10)).sort((a, b) => b[2] - a[2])[0]; if (hit) return sim.pet(hit[0]);
-  for (const f of FRUITS) { const p = L.plot[f]; if (Math.abs(p.x - x) < p.w / 2 && y > p.y - (TREES[f] && S.lvl[f] ? 180 * treeK(p) : 70) && y < p.y + 40) { if (!S.lvl[f]) { if (open !== 'shop') show('shop'); return; } if (!sim.help(f)) say(sim.ripe[f] < 1 ? 'รอผลไม้สุกแป๊บนึงนะ' : `ตะกร้า${MENU[f].fruit}เต็มแล้ว`, 1); return; } }
+  for (const f of FRUITS) { const p = L.plot[f]; if (!S.lvl[f] && Math.abs(p.x - x) < p.w / 2 && y > p.y - 70 && y < p.y + 40) { if (open !== 'shop') show('shop'); return; } }
   if (open) show(open);
 });
+cv.addEventListener('pointermove', e => {
+  if (!stroke || stroke.id !== e.pointerId || party) return; const [x, y] = world(e), d = Math.hypot(x - stroke.x, y - stroke.y), n = Math.ceil(d / 26); if (d < 5) return;
+  for (let i = 1; i <= n; i++) { const a = stroke.x + (x - stroke.x) * i / n, b = stroke.y + (y - stroke.y) * i / n; tend(a, b); const t = sim.tips.find(t => !t.done && Math.hypot(t.x - a, t.y - 4 - b) < 44); if (t) sim.takeTip(t, true); }
+  stroke.x = x; stroke.y = y;
+});
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => { if (stroke?.id !== e.pointerId) return; if (stroke.n > 4) puff({ text: `เก็บได้ ${stroke.n} ลูก!`, x: stroke.x, y: stroke.y - 60, d: 1.2, size: 34, edge: '#2a6127' }); if (stroke.did) hud(); stroke = null; });
 
 /* ---------- saving: this browser, plus the player's account when hosted on claude.ai ---------- */
 let cloud = null, cloudT = 0, busy = false, again = false;
@@ -471,7 +543,7 @@ async function link() {
 /* ---------- start and main loop ---------- */
 function start() { closeBench(true); sim = new Sim(S, L, on); baked = {}; fx = []; paint(); for (let i = 0; i < 3; i++) { sim.spawn(); const g = sim.guests[i]; g.x = L.q[i][0]; g.y = L.q[i][1]; g.path = []; } hud(); if (open) render(); }
 let hudT = 0, saveT = 0;
-function tick(dt) { clock += dt; if (party) stepShow(dt); if (bench) stepBench(dt); for (let r = dt; r > 0; r -= .05) sim.step(Math.min(r, .05)); for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < f.d); if ((hudT += dt) > .2) { hudT = 0; hud(); } if ((saveT += dt) > 5) { saveT = 0; save(); } }
+function tick(dt) { clock += dt; if (party) stepShow(dt); if (bench) stepBench(dt); const held = bench?.g && $('modal').open ? bench.g.wait : -1; for (let r = dt; r > 0; r -= .05) sim.step(Math.min(r, .05)); if (held >= 0 && bench?.g) bench.g.wait = held; for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < f.d); if ((hudT += dt) > .2) { hudT = 0; hud(); } if ((saveT += dt) > 5) { saveT = 0; save(); } }
 const render1 = () => { if (party) return drawShow(); draw(); if (bench) drawBench(); };
 function frame(t) { const dt = Math.min(.1, (t - last) / 1000 || 0); last = t; tick(dt); render1(); requestAnimationFrame(frame); }
 let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); save(true); } else if (away) { welcomeBack((Date.now() - away) / 1000); away = 0; last = performance.now(); } });
@@ -482,7 +554,7 @@ async function boot(hot) {
   await Promise.all(CATS.map(async c => { const [img, hat] = await Promise.all([pic(ART.cats[c].img), pic(ART.cats[c].hat)]); IMG[c] = { img, hat }; }));
   await Promise.race([document.fonts?.load('600 30px Mitr', 'Meowsom กข').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   L = layout(); resize(); start(); $('coinIcon').src = coinURL(); $('heartIcon').src = icon('heart', 40, 40, g => heart(g, 20, 20, 16));
-  const nav = { shop: shopIcon, wear: scarfIcon, decor: lampIcon, gift }; for (const k in nav) document.querySelector(`[data-open=${k}] img`).src = icon('n' + k, 64, 64, nav[k]); $('dance').querySelector('img').src = icon('show', 64, 64, showIcon); document.querySelector('#mix img').src = icon('mix', 64, 64, mixIcon); document.querySelector('#bell img').src = icon('bell', 64, 64, bell);
+  const nav = { shop: shopIcon, wear: scarfIcon, decor: lampIcon, gift }; for (const k in nav) document.querySelector(`[data-open=${k}] img`).src = icon('n' + k, 64, 64, nav[k]); $('dance').querySelector('img').src = icon('show', 64, 64, showIcon); $('book').querySelector('img').src = icon('book', 40, 40, bookIcon); document.querySelector('#mix img').src = icon('mix', 64, 64, mixIcon); document.querySelector('#bell img').src = icon('bell', 64, 64, bell);
   if (old) welcomeBack((Date.now() - S.t) / 1000); requestAnimationFrame(t => { last = t; frame(t); }); link();
 }
 window.meowsom = { get save() { return S; }, get sim() { return sim; }, get L() { return L; }, tick: (s = 1) => { for (let i = 0; i < s * 20; i++) tick(.05); render1(); }, hud, show, paint }; // for tuning in the console

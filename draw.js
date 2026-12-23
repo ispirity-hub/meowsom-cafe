@@ -92,7 +92,7 @@ const FRUIT_ART = {
 };
 /* ---------- drinks, 64 x 84 ---------- */
 const JUICE = { orange: '#ffa22b', straw: '#f58ba0', melon: '#ff6f78', pine: '#ffd04a', mango: '#efe2f4' };
-function cup(g, f) {
+function cup(g, f, f2) { // f2: second fruit of a mix, poured as a lower layer
   g.strokeStyle = { orange: '#4f9a45', straw: '#e23a3c', melon: '#2f7a35', pine: '#f07f1c', mango: '#74347a' }[f]; g.lineWidth = 5; g.beginPath(); g.moveTo(36, 40); g.lineTo(44, 6); g.lineTo(52, 4); g.stroke();
   const c = P('M11 30L17 77Q18 82 24 82L40 82Q46 82 47 77L53 30Z'), gr = g.createLinearGradient(11, 0, 53, 0);
   gr.addColorStop(0, dark(JUICE[f], .18)); gr.addColorStop(.6, JUICE[f]); gr.addColorStop(.85, lite(JUICE[f], .45)); gr.addColorStop(1, JUICE[f]); g.fillStyle = gr; g.fill(c);
@@ -102,10 +102,12 @@ function cup(g, f) {
   if (f === 'pine') { g.fillStyle = 'rgba(255,255,255,.6)'; for (let i = 0; i < 16; i++) g.fill(ell(15 + rand() * 34, 38 + rand() * 40, 1 + rand() * 2, 1 + rand() * 2)); }
   if (f === 'mango') { g.fillStyle = '#8d4a95'; g.fill(P('M10 62Q22 54 34 62T56 60V84H10Z')); }
   if (f === 'straw') { g.fillStyle = 'rgba(226,58,60,.45)'; g.fill(P('M10 58Q20 66 32 58T56 60V84H10Z')); }
+  if (f2) { const q = g.createLinearGradient(0, 48, 0, 66); q.addColorStop(0, PULP[f2] + '00'); q.addColorStop(.6, PULP[f2]); g.fillStyle = q; g.fill(P('M8 50Q20 44 32 50T58 48V84H8Z')); }
   g.restore();
   g.fillStyle = 'rgba(255,255,255,.4)'; g.fill(P('M44 36L48 36L43 74L40 74Z'));
   ball(g, 32, 28, 22, 10, f === 'pine' ? '#fff0b8' : f === 'orange' ? '#ffd79a' : f === 'melon' ? '#ffb4b4' : '#fff6ee', { len: 2, shade: .12 });
-  g.save(); g.translate(8, 2); g.scale(.46, .46); FRUIT_ART[f](g); g.restore();
+  if (f2) { g.save(); g.translate(25, 2); g.scale(.4, .4); FRUIT_ART[f2](g); g.restore(); }
+  g.save(); g.translate(f2 ? 4 : 8, 2); g.scale(.46, .46); FRUIT_ART[f](g); g.restore();
 }
 const DRINK_ART = {
   orange0: g => cup(g, 'orange'),
@@ -300,6 +302,22 @@ const PLOT_SPOTS = [[-.36, -26], [-.12, -20], [.12, -26], [.36, -20], [-.24, -2]
 const TREE_SPOTS = [[-.2, -118], [.16, -126], [-.02, -98], [-.32, -92], [.3, -96], [.08, -150], [-.12, -148], [-.4, -112], [.4, -116], [0, -70], [.22, -72], [-.22, -70], [.05, -120]];
 const TREES = { orange: '#67a83f', mango: '#4f9240' }, treeK = p => Math.min(1, p.w / 190);
 const spotOf = (L, f, i) => { const p = L.plot[f], t = TREES[f], k = treeK(p), s = (t ? TREE_SPOTS : PLOT_SPOTS)[i % 13]; return [p.x + s[0] * (t ? 235 * k : p.w), p.y + s[1] * (t ? k : 1)]; };
+// Bush beds: where each plant stands, and one plant drawn with its foot at the bottom middle.
+const plantsOf = p => { const n = Math.max(3, Math.round(p.w / 62)), o = []; for (const row of [0, 1]) for (let i = 0; i < n; i++) o.push([p.x - p.w / 2 + p.w * (i + .5 + row * .12 - .06) / n, p.y - 5 + row * 24, row]); return o; };
+const plantW = p => p.w / Math.max(3, Math.round(p.w / 62)) + 18;
+function plant(g, f, w, row) { // w x 52
+  if (f === 'pine') for (const a of [-1.2, -.7, -.2, .3, .8, 1.2]) { g.save(); g.translate(w / 2, 46); g.rotate(a); plush(g, P('M-5 0Q-7 -22 0 -36Q7 -22 5 0Z'), [-6, -36, 12, 36], row ? '#5ea04a' : '#4d8d40', { len: 2 }); g.restore(); }
+  else ball(g, w / 2, 33, (w - 18) * .5, 17, f === 'straw' ? '#5fa63e' : '#4f9a45', { len: 7, dens: .22 });
+}
+const RAW = { orange: 'rgba(120,175,60,.8)', straw: 'rgba(190,215,120,.82)', melon: 'rgba(190,225,130,.6)', pine: 'rgba(110,165,70,.75)', mango: 'rgba(150,190,90,.8)' };
+function rawFruit(g, f) { FRUIT_ART[f](g); g.globalCompositeOperation = 'source-atop'; g.fillStyle = RAW[f]; g.fillRect(0, 0, 64, 66); }
+function twinkle(g, x, y, r, col = '#fff') { g.fillStyle = col; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * TAU / 8, q = i % 2 ? r * .28 : r; g.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q); } g.fill(); }
+function dropIcon(g) { plush(g, P('M20 4C28 16 34 22 34 30A14 14 0 0 1 6 30C6 22 12 16 20 4Z'), [6, 4, 28, 40], '#3f9fe6', { fur: 0 }); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill(ell(14, 30, 3, 6, .3)); } // 40 x 46
+function sproutIcon(g) { g.fillStyle = '#7a4a28'; g.fill(ell(22, 37, 16, 6)); g.strokeStyle = '#4c8a2c'; g.lineWidth = 4; g.beginPath(); g.moveTo(22, 36); g.quadraticCurveTo(21, 26, 22, 18); g.stroke(); plush(g, P('M22 20C6 22 3 10 5 5C17 4 23 10 22 20Z'), [4, 4, 19, 17], '#6cb23f', { len: 1.5 }); plush(g, P('M22 20C38 22 42 10 40 5C28 4 21 10 22 20Z'), [21, 4, 20, 17], '#7fc44c', { len: 1.5 }); } // 44 x 46
+function crown(g, x, y, r) { const p = P(`M${x - r} ${y + r * .55}L${x - r * 1.08} ${y - r * .5}L${x - r * .45} ${y - r * .02}L${x} ${y - r * .85}L${x + r * .45} ${y - r * .02}L${x + r * 1.08} ${y - r * .5}L${x + r} ${y + r * .55}Z`); g.lineJoin = 'round'; g.strokeStyle = '#a8650a'; g.lineWidth = r * .22; g.stroke(p); plush(g, p, [x - r, y - r, r * 2, r * 1.6], '#ffc52e', { fur: 0 }); g.fillStyle = '#d5283a'; g.fill(ell(x, y + r * .2, r * .16, r * .16)); }
+function helperIcon(g) { // watering can, 64 x 64
+  g.strokeStyle = '#2f7f74'; g.lineWidth = 6; g.beginPath(); g.arc(26, 26, 14, Math.PI, 0); g.stroke(); g.beginPath(); g.moveTo(40, 44); g.lineTo(55, 24); g.stroke(); plush(g, rr(10, 26, 32, 30, 6), [10, 26, 32, 30], '#4fb8a8', { fur: 0 }); g.fillStyle = '#2f7f74'; g.fill(ell(56, 22, 7, 4, -.7)); g.fillStyle = '#3f9fe6'; for (const [x, y] of [[54, 34], [60, 40], [53, 46]]) g.fill(ell(x, y, 2, 3.4));
+}
 function blades(g, x0, y0, x1, y1, col, dens) {
   const n = Math.min(9000, (x1 - x0) * (y1 - y0) * dens);
   for (const [c, k] of [[lite(col, .22), .36], [dark(col, .16), .34], [lite(col, .08), .3]]) {
@@ -327,15 +345,9 @@ function backdrop(g, L, s) {
     const p = L.plot[f], open = s.lvl[f] > 0, w = p.w, x = p.x - w / 2; shadow(g, p.x, p.y + 26, w * .54, 14, .26);
     g.fillStyle = open ? '#6b4227' : '#86754f'; g.fill(rr(x + 4, p.y - 42, w - 8, 66, 20)); g.fillStyle = 'rgba(255,220,170,.13)'; for (let i = 0; i < 26; i++) g.fill(ell(x + 14 + rand() * (w - 28), p.y - 36 + rand() * 50, 3, 2));
     if (open) {
-      const n = Math.max(3, Math.round(w / 62));
       if (TREES[f]) { const k = treeK(p); g.save(); g.translate(p.x - 105 * k, p.y - 184 * k); g.scale(1.16 * k, .98 * k); tree(g, TREES[f]); g.restore(); }
-      else for (const row of [0, 1]) for (let i = 0; i < n; i++) {
-        const X = x + w * (i + .5 + row * .12 - .06) / n, Y = p.y - 22 + row * 24;
-        if (f === 'pine') for (const a of [-1.2, -.7, -.2, .3, .8, 1.2]) { g.save(); g.translate(X, Y + 6); g.rotate(a); plush(g, P('M-5 0Q-7 -22 0 -36Q7 -22 5 0Z'), [-6, -36, 12, 36], row ? '#5ea04a' : '#4d8d40', { len: 2 }); g.restore(); }
-        else ball(g, X, Y, w / n * .5, 17, f === 'straw' ? '#5fa63e' : '#4f9a45', { len: 7, dens: .22 });
-      }
     } else for (let i = 0; i < 7; i++) ball(g, x + 24 + rand() * (w - 48), p.y - 24 + rand() * 34, 9, 7, '#8fae5a', { len: 6 });
-    wood(g, x - 4, p.y + 10, w + 8, 22, open ? '#b87840' : '#a08a66', 8);
+    if (!open || TREES[f]) wood(g, x - 4, p.y + 10, w + 8, 22, open ? '#b87840' : '#a08a66', 8); // bush beds get their front board on top of the live plants
   }
   // deck behind the counter, gravel path and lawn details
   wood(g, W / 2 - cw / 2 - 16, L.cy - 66, cw + 32, 110, '#d9a368', 16, 64);
@@ -409,8 +421,8 @@ const TOP_ART = { // 64 x 64
   mint(g) { for (const [t, k] of [[-.75, 1], [.75, 1], [0, 1.12]]) { g.save(); g.translate(32, 54); g.rotate(t); g.scale(k, k); plush(g, P('M0 0C-15 -12 -13 -32 0 -42C13 -32 15 -12 0 0Z'), [-14, -42, 28, 42], '#4fb35a', { len: 2 }); g.strokeStyle = '#2e7d3c'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -32); g.stroke(); g.restore(); } },
   cherry(g) { g.strokeStyle = '#5d7a2c'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(21, 40); g.quadraticCurveTo(26, 16, 42, 8); g.quadraticCurveTo(44, 26, 43, 42); g.stroke(); for (const [x, y] of [[20, 46], [44, 48]]) { ball(g, x, y, 12, 12, '#d3202f', { fur: 0 }); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill(ell(x + 4, y - 4, 3, 2)); } },
 };
-function handCup(g, f, ice, top) { // 64 x 92, the drink exactly as ordered
-  g.translate(0, 6); if (top === 'whip') { g.save(); g.translate(23, -7); g.scale(.5, .5); TOP_ART.whip(g); g.restore(); } cup(g, f);
+function handCup(g, f, ice, top, f2) { // 64 x 92, the drink exactly as ordered
+  g.translate(0, 6); if (top === 'whip') { g.save(); g.translate(23, -7); g.scale(.5, .5); TOP_ART.whip(g); g.restore(); } cup(g, f, f2);
   if (ice) { g.save(); g.clip(P('M11 38L17 77Q18 82 24 82L40 82Q46 82 47 77L53 38Z')); cubes(g, 24, 58, ice, 7, .6); g.restore(); }
   if (top === 'boba') { g.save(); g.clip(P('M11 38L17 77Q18 82 24 82L40 82Q46 82 47 77L53 38Z')); g.translate(12, 48); g.scale(.62, .62); TOP_ART.boba(g); g.restore(); }
   if (top === 'mint' || top === 'cherry') { g.save(); g.translate(27, -1); g.scale(.48, .48); TOP_ART[top](g); g.restore(); }
@@ -428,5 +440,8 @@ function benchBack(g, W, H) { // the garden out of focus, and a wooden table alo
   rand = rng(31); const q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#d3efc0'); q.addColorStop(1, '#8ecb6c'); g.fillStyle = q; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 16; i++) { g.fillStyle = ['rgba(255,255,255,.22)', 'rgba(255,214,140,.25)', 'rgba(70,150,80,.16)'][i % 3]; const r = 16 + rand() * 38; g.fill(ell(rand() * W, rand() * H * .75, r, r)); }
   wood(g, -6, H - 62, W + 12, 70, '#c98646', 6, 90); g.fillStyle = 'rgba(255,240,205,.45)'; g.fillRect(0, H - 62, W, 5);
+}
+function bookIcon(g) { // recipe book, 40 x 40
+  plush(g, rr(5, 4, 30, 33, 4), [5, 4, 30, 33], '#d5283a', { fur: 0 }); g.fillStyle = '#fff6e2'; g.fillRect(9, 32, 25, 3); g.fillStyle = 'rgba(80,10,20,.35)'; g.fillRect(9, 4, 2.5, 28); g.save(); g.translate(13, 8); g.scale(.3, .3); FRUIT_ART.orange(g); g.restore();
 }
 function mixIcon(g) { g.save(); g.translate(15, -2); g.scale(.68, .68); blender(g, 'orange'); g.restore(); g.save(); g.translate(0, 30); g.scale(.5, .5); FRUIT_ART.straw(g); g.restore(); }
