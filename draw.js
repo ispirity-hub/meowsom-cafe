@@ -61,6 +61,11 @@ function blush(g, x, y, r) { const q = g.createRadialGradient(x, y, 0, x, y, r);
 /* ---------- fruit, 64 x 64 ---------- */
 const leafG = '#5d9c36';
 const FRUIT_ART = {
+  orange(g) {
+    ball(g, 32, 38, 24, 23, '#f58a1c', { len: 2 }); g.fillStyle = 'rgba(160,70,0,.28)'; for (let i = 0; i < 26; i++) { const a = rand() * TAU, r = Math.sqrt(rand()) * 20; g.fill(ell(32 + Math.cos(a) * r, 39 + Math.sin(a) * r, .9, .9)); }
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fill(ell(42, 29, 6, 4, .6)); g.strokeStyle = '#4c8a2c'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(32, 17); g.quadraticCurveTo(32, 12, 29, 7); g.stroke();
+    plush(g, P('M32 15Q38 1 56 4Q53 19 32 15Z'), [32, 2, 24, 15], leafG, { len: 2 });
+  },
   straw(g) {
     plush(g, P('M32 60C14 52 5 34 9 23C13 12 25 12 32 17C39 12 51 12 55 23C59 34 50 52 32 60Z'), [6, 12, 52, 50], '#e23a3c', { len: 2.5 });
     g.fillStyle = '#ffd66e'; for (const [x, y] of [[20, 28], [32, 27], [44, 28], [25, 39], [39, 39], [32, 49]]) g.fill(ell(x, y, 1.7, 2.6));
@@ -86,22 +91,24 @@ const FRUIT_ART = {
   },
 };
 /* ---------- drinks, 64 x 84 ---------- */
-const JUICE = { straw: '#f58ba0', melon: '#ff6f78', pine: '#ffd04a', mango: '#efe2f4' };
+const JUICE = { orange: '#ffa22b', straw: '#f58ba0', melon: '#ff6f78', pine: '#ffd04a', mango: '#efe2f4' };
 function cup(g, f) {
-  g.strokeStyle = { straw: '#e23a3c', melon: '#2f7a35', pine: '#f07f1c', mango: '#74347a' }[f]; g.lineWidth = 5; g.beginPath(); g.moveTo(36, 40); g.lineTo(44, 6); g.lineTo(52, 4); g.stroke();
+  g.strokeStyle = { orange: '#4f9a45', straw: '#e23a3c', melon: '#2f7a35', pine: '#f07f1c', mango: '#74347a' }[f]; g.lineWidth = 5; g.beginPath(); g.moveTo(36, 40); g.lineTo(44, 6); g.lineTo(52, 4); g.stroke();
   const c = P('M11 30L17 77Q18 82 24 82L40 82Q46 82 47 77L53 30Z'), gr = g.createLinearGradient(11, 0, 53, 0);
   gr.addColorStop(0, dark(JUICE[f], .18)); gr.addColorStop(.6, JUICE[f]); gr.addColorStop(.85, lite(JUICE[f], .45)); gr.addColorStop(1, JUICE[f]); g.fillStyle = gr; g.fill(c);
   g.save(); g.clip(c);
   if (f === 'melon') { g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 34; i++) g.fill(ell(12 + rand() * 40, 34 + rand() * 44, 1.4, 1.4)); }
+  if (f === 'orange') { g.fillStyle = 'rgba(240,110,10,.4)'; for (let i = 0; i < 22; i++) g.fill(ell(14 + rand() * 36, 36 + rand() * 42, 2.6, 1.2, rand() * 3)); }
   if (f === 'pine') { g.fillStyle = 'rgba(255,255,255,.6)'; for (let i = 0; i < 16; i++) g.fill(ell(15 + rand() * 34, 38 + rand() * 40, 1 + rand() * 2, 1 + rand() * 2)); }
   if (f === 'mango') { g.fillStyle = '#8d4a95'; g.fill(P('M10 62Q22 54 34 62T56 60V84H10Z')); }
   if (f === 'straw') { g.fillStyle = 'rgba(226,58,60,.45)'; g.fill(P('M10 58Q20 66 32 58T56 60V84H10Z')); }
   g.restore();
   g.fillStyle = 'rgba(255,255,255,.4)'; g.fill(P('M44 36L48 36L43 74L40 74Z'));
-  ball(g, 32, 28, 22, 10, f === 'pine' ? '#fff0b8' : f === 'melon' ? '#ffb4b4' : '#fff6ee', { len: 2, shade: .12 });
+  ball(g, 32, 28, 22, 10, f === 'pine' ? '#fff0b8' : f === 'orange' ? '#ffd79a' : f === 'melon' ? '#ffb4b4' : '#fff6ee', { len: 2, shade: .12 });
   g.save(); g.translate(8, 2); g.scale(.46, .46); FRUIT_ART[f](g); g.restore();
 }
 const DRINK_ART = {
+  orange0: g => cup(g, 'orange'),
   straw0: g => cup(g, 'straw'), melon0: g => cup(g, 'melon'), pine0: g => cup(g, 'pine'), mango0: g => cup(g, 'mango'),
   straw1(g) { // parfait
     g.fillStyle = '#dfeaf2'; g.fill(rr(29, 66, 6, 12, 2)); g.fill(ell(32, 79, 14, 4));
@@ -128,6 +135,7 @@ const GUESTS = [
   { n: 'จิ้งจอก', c: '#e8742c', m: '#fff1e0', ear: 'point', tail: 1 }, { n: 'เม่น', c: '#d9ac7c', m: '#f6dfc0', ear: 'round', spikes: 1 },
   { n: 'กระรอก', c: '#b85f30', m: '#f7dcb8', ear: 'point', tail: 2 }, { n: 'เป็ด', c: '#ffd451', m: '#fff0b0', beak: 1 }, { n: 'กบ', c: '#83c24e', m: '#e5f2b4', frog: 1 },
 ];
+// mood: 0 calm, 1 happy, 2 seen from behind (the dance show audience)
 function guest(g, k, mood) {
   const { c, m, ear, tail, spikes, beak, frog } = GUESTS[k];
   if (tail === 2) { ball(g, 104, 92, 17, 32, c, { len: 6, rot: .25 }); ball(g, 97, 62, 14, 14, lite(c, .2), { len: 6 }); }
@@ -138,9 +146,9 @@ function guest(g, k, mood) {
   if (ear === 'point') for (const s of [-1, 1]) { const X = 65 + s * 34; plush(g, P(`M${X - 15} 48Q${X + s * 5} 0 ${X + s * 12} 14Q${X + 18} 32 ${X + 14} 52Z`), [X - 18, 8, 36, 44], c); g.fillStyle = '#f3b0a0'; g.fill(P(`M${X - 6} 42Q${X + s * 5} 14 ${X + s * 8} 24L${X + 8} 44Z`)); }
   if (frog) for (const x of [42, 88]) ball(g, x, 32, 15, 15, c);
   for (const x of [48, 82]) ball(g, x, 135, 14, 8, beak ? '#f08a24' : dark(c, .06), { len: 3 });
-  ball(g, 65, 108, 30, 31, c); ball(g, 65, 112, 19, 23, m, { shade: .12 });
+  ball(g, 65, 108, 30, 31, c); if (mood !== 2) ball(g, 65, 112, 19, 23, m, { shade: .12 });
   ball(g, 36, 104, 9, 16, c, { rot: .45 }); ball(g, 94, 104, 9, 16, c, { rot: -.45 });
-  ball(g, 65, 62, spikes ? 38 : 43, spikes ? 33 : 37, c); if (!beak) ball(g, 65, 74, 23, 17, m, { len: 3, shade: .1 });
+  ball(g, 65, 62, spikes ? 38 : 43, spikes ? 33 : 37, c); if (mood === 2) return; if (!beak) ball(g, 65, 74, 23, 17, m, { len: 3, shade: .1 });
   const ey = frog ? 32 : 60, ex = frog ? 23 : 21;
   if (mood) { g.strokeStyle = '#2b1c22'; g.lineWidth = 3.6; for (const s of [-1, 1]) { g.beginPath(); g.arc(65 + s * ex, ey + 4, 7, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); } }
   else for (const s of [-1, 1]) { if (frog) { g.fillStyle = '#fff'; g.fill(ell(65 + s * ex, ey, 11, 11)); } eye(g, 65 + s * ex, ey, frog ? 7.5 : 7); }
@@ -154,7 +162,7 @@ function guest(g, k, mood) {
 }
 
 /* ---------- cafe props ---------- */
-const COAT = { straw: '#f3a3b0', melon: '#5cc9b8', pine: '#f3b23f', mango: '#4a83d0', boss: '#f08a2c' };
+const COAT = { orange: '#f08a2c', straw: '#f3a3b0', melon: '#5cc9b8', pine: '#f3b23f', mango: '#4a83d0', boss: '#f08a2c' };
 function blender(g, f) { // 60 x 96
   shadow(g, 30, 90, 26, 7, .3);
   const b = P('M12 90L16 64H44L48 90Q48 94 44 94H16Q12 94 12 90Z'), q = g.createLinearGradient(12, 0, 48, 0); q.addColorStop(0, dark(COAT[f], .3)); q.addColorStop(.65, COAT[f]); q.addColorStop(.85, lite(COAT[f], .5)); q.addColorStop(1, COAT[f]); g.fillStyle = q; g.fill(b);
@@ -290,7 +298,8 @@ function shrink(c, w, h) { // step-down resize keeps the fur crisp
 /* ---------- the garden cafe backdrop ---------- */
 const PLOT_SPOTS = [[-.36, -26], [-.12, -20], [.12, -26], [.36, -20], [-.24, -2], [0, 2], [.24, -2], [-.4, 4], [.4, 4], [0, -34], [-.2, -36], [.2, -36], [-.3, 10]];
 const TREE_SPOTS = [[-.2, -118], [.16, -126], [-.02, -98], [-.32, -92], [.3, -96], [.08, -150], [-.12, -148], [-.4, -112], [.4, -116], [0, -70], [.22, -72], [-.22, -70], [.05, -120]];
-const spotOf = (L, f, i) => { const p = L.plot[f], s = (f === 'mango' ? TREE_SPOTS : PLOT_SPOTS)[i % 13]; return [p.x + s[0] * (f === 'mango' ? Math.min(p.w, 240) : p.w), p.y + s[1]]; };
+const TREES = { orange: '#67a83f', mango: '#4f9240' }, treeK = p => Math.min(1, p.w / 190);
+const spotOf = (L, f, i) => { const p = L.plot[f], t = TREES[f], k = treeK(p), s = (t ? TREE_SPOTS : PLOT_SPOTS)[i % 13]; return [p.x + s[0] * (t ? 235 * k : p.w), p.y + s[1] * (t ? k : 1)]; };
 function blades(g, x0, y0, x1, y1, col, dens) {
   const n = Math.min(9000, (x1 - x0) * (y1 - y0) * dens);
   for (const [c, k] of [[lite(col, .22), .36], [dark(col, .16), .34], [lite(col, .08), .3]]) {
@@ -319,7 +328,7 @@ function backdrop(g, L, s) {
     g.fillStyle = open ? '#6b4227' : '#86754f'; g.fill(rr(x + 4, p.y - 42, w - 8, 66, 20)); g.fillStyle = 'rgba(255,220,170,.13)'; for (let i = 0; i < 26; i++) g.fill(ell(x + 14 + rand() * (w - 28), p.y - 36 + rand() * 50, 3, 2));
     if (open) {
       const n = Math.max(3, Math.round(w / 62));
-      if (f === 'mango') { g.save(); g.translate(p.x - 105, p.y - 184); g.scale(1.16, .98); tree(g, '#4f9240'); g.restore(); }
+      if (TREES[f]) { const k = treeK(p); g.save(); g.translate(p.x - 105 * k, p.y - 184 * k); g.scale(1.16 * k, .98 * k); tree(g, TREES[f]); g.restore(); }
       else for (const row of [0, 1]) for (let i = 0; i < n; i++) {
         const X = x + w * (i + .5 + row * .12 - .06) / n, Y = p.y - 22 + row * 24;
         if (f === 'pine') for (const a of [-1.2, -.7, -.2, .3, .8, 1.2]) { g.save(); g.translate(X, Y + 6); g.rotate(a); plush(g, P('M-5 0Q-7 -22 0 -36Q7 -22 5 0Z'), [-6, -36, 12, 36], row ? '#5ea04a' : '#4d8d40', { len: 2 }); g.restore(); }
@@ -340,3 +349,84 @@ function counter(g, L) { // drawn in world space over the cats' legs
   const { cy, cw, W } = L, x = W / 2 - cw / 2; shadow(g, W / 2, cy + 98, cw * .53, 16, .32);
   wood(g, x, cy + 10, cw, 86, '#c98a52', 12, 46); g.fillStyle = 'rgba(70,30,10,.2)'; g.fillRect(x + 4, cy + 22, cw - 8, 8); wood(g, x - 12, cy - 12, cw + 24, 34, '#f0c792', 12);
 }
+
+/* ---------- dance show ---------- */
+// Split a dressed cat into body and head so the head can bob on its own. Ellipses trace each fruit helmet.
+const HEAD = { mango: [775, 800, 419, 341], straw: [745, 790, 434, 375], melon: [742, 785, 453, 414], boss: [715, 745, 424, 390], pine: [750, 828, 431, 374] };
+const NAPE = { straw: '#eda0a8', melon: '#58c0b2', boss: '#df8a36', pine: '#efaa45', mango: '#2f5fae' };
+function dancer(cat, wear = {}) {
+  const A = ART.cats[cat], [x, y, rx, ry] = HEAD[cat], [nx, ny, nw, nr] = FIT[cat].neck, world = g => { g.scale(ART.s, ART.s); g.translate(-A.x0, -A.y0); };
+  const mask = mk(A.w, A.h, 1, g => { world(g); g.fillRect(0, 0, 1500, 1050); g.fill(ell(x, y, rx, ry)); if (cat === 'boss') { g.globalCompositeOperation = 'destination-out'; g.fill(P('M1122 922H1500V1300H1010L1050 1050L1100 1000Z')); } });
+  const head = e => mk(A.w, A.h, 1, g => { g.drawImage(dressed(cat, { ...wear, scarf: '' }, e), 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0); });
+  const body = mk(A.w, A.h, 1, g => {
+    g.drawImage(IMG[cat].img, 0, 0); g.globalCompositeOperation = 'destination-out'; g.drawImage(mask, 0, 0); g.globalCompositeOperation = 'destination-over'; world(g);
+    ball(g, nx, ny - 4, 185, 82, NAPE[cat], { len: 12, lw: 2, dens: .05 }); g.globalCompositeOperation = 'source-over'; if (wear.scarf) bandana(g, nx, ny, nw, nr, wear.scarf);
+  });
+  return { body, heads: [head(0), head(2)], w: A.w, h: A.h, ax: (nx - A.x0) * ART.s, ny: (ny - 40 - A.y0) * ART.s };
+}
+function starAt(g, x, y, r) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -TAU / 4 + i * TAU / 10, q = i % 2 ? r * .48 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); }
+function drape(g, x, y, w, h, col, folds, hem = 0) { // velvet curtain with soft vertical folds
+  g.save(); const p = new Path2D(); p.moveTo(x, y); p.lineTo(x + w, y); p.lineTo(x + w, y + h); if (hem) for (let i = folds; i > 0; i--) { const a = w / folds; p.quadraticCurveTo(x + a * (i - .5), y + h + hem, x + a * (i - 1), y + h); } else p.lineTo(x, y + h); p.closePath(); g.clip(p);
+  for (let i = 0; i < folds; i++) { const a = w / folds, q = g.createLinearGradient(x + a * i, 0, x + a * (i + 1), 0); q.addColorStop(0, dark(col, .42)); q.addColorStop(.55, col); q.addColorStop(.75, lite(col, .2)); q.addColorStop(1, dark(col, .3)); g.fillStyle = q; g.fillRect(x + a * i - .5, y, a + 1, h + hem); }
+  g.restore();
+}
+function stageArt(g, T) { // T: W, H, u (scale), fy (dance floor middle), top
+  rand = rng(17); const { W, H, u, fy, top } = T, back = fy - 130 * u, front = fy + 128 * u, half = Math.min(W / 2 - 8, 560 * u), l = W / 2 - half, r = W / 2 + half;
+  let q = g.createLinearGradient(0, 0, 0, back); q.addColorStop(0, '#1b2a5c'); q.addColorStop(.6, '#6a5a94'); q.addColorStop(1, '#f2a46a'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff3c4'; for (let i = 0; i < W * back / 9000; i++) { g.globalAlpha = .3 + rand() * .7; g.fill(ell(rand() * W, rand() * back * .7, 1.8, 1.8)); } g.globalAlpha = 1;
+  g.fillStyle = '#2f5b46'; g.beginPath(); g.moveTo(0, H); g.lineTo(0, back - 40); for (let x = 0; x <= W + 40; x += 40) g.lineTo(x, back - 40 - Math.sin(x / W * 7 + 1) * 34); g.lineTo(W, H); g.fill();
+  q = g.createLinearGradient(0, back, 0, H); q.addColorStop(0, '#4d8a4a'); q.addColorStop(1, '#2c5f3c'); g.fillStyle = q; g.fillRect(0, back + 40, W, H); blades(g, 0, front, W, H, '#3d7a45', .01);
+  // back curtain with stars
+  drape(g, l + 20, top, half * 2 - 40, back - top + 30, '#23457c', Math.round(half / 34)); g.fillStyle = '#ffd766'; for (let i = 0; i < 26; i++) { g.globalAlpha = .55 + rand() * .45; starAt(g, l + 60 + rand() * (half * 2 - 120), top + 90 * u + rand() * (back - top - 130 * u), (5 + rand() * 9) * u); } g.globalAlpha = 1;
+  // floor
+  const fl = P(`M${l + 40 * u} ${back}H${r - 40 * u}L${r} ${front}H${l}Z`); q = g.createLinearGradient(0, back, 0, front); q.addColorStop(0, '#a2663a'); q.addColorStop(1, '#e3a868'); g.fillStyle = q; g.fill(fl); g.save(); g.clip(fl); g.strokeStyle = 'rgba(90,40,15,.35)'; g.lineWidth = 2; for (let i = -14; i <= 14; i++) { g.beginPath(); g.moveTo(W / 2 + i * half / 14 * .93, back); g.lineTo(W / 2 + i * half / 14, front); g.stroke(); }
+  q = g.createRadialGradient(W / 2, fy, 0, W / 2, fy, half); q.addColorStop(0, 'rgba(255,240,190,.55)'); q.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = q; g.fillRect(l, back, half * 2, front - back); g.restore();
+  shadow(g, W / 2, front + 52 * u, half * 1.02, 16 * u, .5); wood(g, l - 4, front - 4, half * 2 + 8, 50 * u, '#b8743c', 8, 56);
+  // side curtains, valance, sign
+  const cw = Math.min(half * .2, 96 * u); drape(g, l, top, cw, front - top - 60 * u, '#c42a38', 4); drape(g, r - cw, top, cw, front - top - 60 * u, '#c42a38', 4); g.fillStyle = '#ffcf4d'; for (const x of [l, r - cw]) g.fill(rr(x - 2, fy - 150 * u, cw + 4, 12 * u, 5));
+  drape(g, l - 6, top - 12, half * 2 + 12, 58 * u, '#d5303f', Math.round(half / 42), 26 * u);
+  const sw = Math.min(W * .74, 470 * u), sh = 78 * u, sy = top - 62 * u; wood(g, W / 2 - sw / 2, sy, sw, sh, '#f0801f', 20 * u); g.strokeStyle = '#fff0c8'; g.lineWidth = 3; g.stroke(rr(W / 2 - sw / 2 + 7, sy + 7, sw - 14, sh - 14, 14 * u)); g.font = `600 ${38 * u}px Mitr, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#7a3206'; g.fillText('โชว์เต้นแก๊งเหมียว', W / 2, sy + sh / 2 + 3); g.fillStyle = '#fffbe6'; g.fillText('โชว์เต้นแก๊งเหมียว', W / 2, sy + sh / 2);
+  T.sign = [W / 2 - sw / 2, sy, sw, sh]; T.l = l; T.r = r; T.back = back; T.front = front;
+}
+function discoBall(g) { // 100 x 100
+  const q = g.createRadialGradient(64, 34, 4, 50, 50, 48); q.addColorStop(0, '#ffffff'); q.addColorStop(.4, '#c6d6ea'); q.addColorStop(1, '#5a6a94'); g.fillStyle = q; g.fill(ell(50, 50, 46, 46)); g.save(); g.clip(ell(50, 50, 46, 46)); g.strokeStyle = 'rgba(40,50,90,.45)'; g.lineWidth = 1.4;
+  for (let i = -4; i <= 4; i++) { const y = 50 + Math.sin(i / 5 * TAU / 4) * 46; g.beginPath(); g.moveTo(0, y); g.lineTo(100, y); g.stroke(); g.beginPath(); g.ellipse(50, 50, Math.abs(Math.sin(i / 5 * TAU / 4)) * 46, 46, 0, 0, TAU); g.stroke(); } g.restore();
+}
+function showIcon(g) { discoBallMini(g); g.strokeStyle = g.fillStyle = '#d5283a'; g.lineWidth = 4; g.beginPath(); g.moveTo(40, 56); g.lineTo(40, 32); g.lineTo(58, 28); g.lineTo(58, 51); g.stroke(); g.fill(ell(35, 56, 6, 4.6, -.3)); g.fill(ell(53, 51, 6, 4.6, -.3)); }
+function discoBallMini(g) { g.save(); g.scale(.5, .5); g.translate(-2, 6); g.strokeStyle = '#5b3a2a'; g.lineWidth = 3; g.beginPath(); g.moveTo(50, -6); g.lineTo(50, 6); g.stroke(); discoBall(g); g.restore(); }
+
+/* ---------- the player's blending table ---------- */
+const PULP = { ...JUICE, mango: '#b983c6' }; // stronger colours while blending
+function cubes(g, x, y, n, r, a = .85) { // a little pile of ice
+  const at = [[0, 0, .2], [1.7, .25, -.25], [.8, -1.5, .5]]; for (let i = 0; i < n; i++) { const [dx, dy, t] = at[i]; g.save(); g.translate(x + dx * r, y + dy * r); g.rotate(t); g.fillStyle = `rgba(214,240,252,${a})`; g.fill(rr(-r * .8, -r * .8, r * 1.6, r * 1.6, r * .35)); g.strokeStyle = 'rgba(90,160,200,.75)'; g.lineWidth = Math.max(1.4, r * .13); g.stroke(rr(-r * .8, -r * .8, r * 1.6, r * 1.6, r * .35)); g.fillStyle = 'rgba(255,255,255,.95)'; g.fill(rr(-r * .5, -r * .52, r * .55, r * .28, r * .1)); g.restore(); }
+}
+function iceIcon(g, n) {
+  if (n) return cubes(g, n > 1 ? 19 : 32, n > 2 ? 44 : 34, n, 14); g.globalAlpha = .4; cubes(g, 32, 34, 1, 16); g.globalAlpha = 1; g.strokeStyle = '#d5283a'; g.lineWidth = 6; g.beginPath(); g.moveTo(14, 52); g.lineTo(50, 14); g.stroke();
+}
+const TOP_ART = { // 64 x 64
+  whip(g) { for (const [y, w] of [[50, 25], [37, 19], [25, 13], [15, 7]]) ball(g, 32, y, w, 9, '#fff6e8', { len: 2, shade: .14 }); },
+  boba(g) { for (const [x, y] of [[20, 46], [34, 49], [47, 44], [27, 33], [41, 31], [33, 19]]) { g.fillStyle = '#3b2119'; g.fill(ell(x, y, 8.5, 8.5)); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill(ell(x + 2.6, y - 3, 2.4, 1.8)); } },
+  mint(g) { for (const [t, k] of [[-.75, 1], [.75, 1], [0, 1.12]]) { g.save(); g.translate(32, 54); g.rotate(t); g.scale(k, k); plush(g, P('M0 0C-15 -12 -13 -32 0 -42C13 -32 15 -12 0 0Z'), [-14, -42, 28, 42], '#4fb35a', { len: 2 }); g.strokeStyle = '#2e7d3c'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -32); g.stroke(); g.restore(); } },
+  cherry(g) { g.strokeStyle = '#5d7a2c'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(21, 40); g.quadraticCurveTo(26, 16, 42, 8); g.quadraticCurveTo(44, 26, 43, 42); g.stroke(); for (const [x, y] of [[20, 46], [44, 48]]) { ball(g, x, y, 12, 12, '#d3202f', { fur: 0 }); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill(ell(x + 4, y - 4, 3, 2)); } },
+};
+function handCup(g, f, ice, top) { // 64 x 92, the drink exactly as ordered
+  g.translate(0, 6); if (top === 'whip') { g.save(); g.translate(23, -7); g.scale(.5, .5); TOP_ART.whip(g); g.restore(); } cup(g, f);
+  if (ice) { g.save(); g.clip(P('M11 38L17 77Q18 82 24 82L40 82Q46 82 47 77L53 38Z')); cubes(g, 24, 58, ice, 7, .6); g.restore(); }
+  if (top === 'boba') { g.save(); g.clip(P('M11 38L17 77Q18 82 24 82L40 82Q46 82 47 77L53 38Z')); g.translate(12, 48); g.scale(.62, .62); TOP_ART.boba(g); g.restore(); }
+  if (top === 'mint' || top === 'cherry') { g.save(); g.translate(27, -1); g.scale(.48, .48); TOP_ART[top](g); g.restore(); }
+}
+const JAR = 'M22 34H138L122 160H38Z'; // 160 x 250 blender, jar mouth to blade
+function bigBase(g) {
+  shadow(g, 80, 236, 66, 12, .3); g.strokeStyle = '#a8480c'; g.lineWidth = 13; g.beginPath(); g.moveTo(26, 56); g.quadraticCurveTo(-10, 88, 34, 126); g.stroke();
+  const b = P('M28 232L40 160H120L132 232Q132 242 122 242H38Q28 242 28 232Z'), q = g.createLinearGradient(28, 0, 132, 0); q.addColorStop(0, '#b2500c'); q.addColorStop(.62, '#f0801f'); q.addColorStop(.85, '#ffb871'); q.addColorStop(1, '#ee8427'); g.fillStyle = q; g.fill(b);
+  g.fillStyle = '#fff7e6'; g.fill(ell(80, 206, 19, 19)); g.fillStyle = '#e07a1c'; g.fill(ell(80, 211, 8, 6.4)); for (const [x, y] of [[69, 203], [76, 197], [84, 197], [91, 203]]) g.fill(ell(x, y, 3.2, 4)); g.fillStyle = 'rgba(226,245,252,.6)'; g.fill(P(JAR));
+}
+function bigGlass(g) {
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fill(P('M112 46H124L112 148H103Z')); g.strokeStyle = 'rgba(110,150,170,.8)'; g.lineWidth = 3; g.stroke(P(JAR)); g.fillStyle = '#5b3a2a'; g.fill(rr(16, 20, 128, 17, 7)); g.fill(rr(60, 6, 40, 18, 7));
+}
+function benchBack(g, W, H) { // the garden out of focus, and a wooden table along the bottom
+  rand = rng(31); const q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#d3efc0'); q.addColorStop(1, '#8ecb6c'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 16; i++) { g.fillStyle = ['rgba(255,255,255,.22)', 'rgba(255,214,140,.25)', 'rgba(70,150,80,.16)'][i % 3]; const r = 16 + rand() * 38; g.fill(ell(rand() * W, rand() * H * .75, r, r)); }
+  wood(g, -6, H - 62, W + 12, 70, '#c98646', 6, 90); g.fillStyle = 'rgba(255,240,205,.45)'; g.fillRect(0, H - 62, W, 5);
+}
+function mixIcon(g) { g.save(); g.translate(15, -2); g.scale(.68, .68); blender(g, 'orange'); g.restore(); g.save(); g.translate(0, 30); g.scale(.5, .5); FRUIT_ART.straw(g); g.restore(); }

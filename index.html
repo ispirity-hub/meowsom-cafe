@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Meowsom Cafe</title>
-<meta name="claude:search" content="A cozy idle tycoon game in Thai about a garden juice cafe run by five plush cats in fruit hats. The player taps to pick fruit, rings a speed bell, upgrades menus and blenders, dresses the cats and decorates the shop, and collects offline earnings. Bright plush-toy garden look, playable on phones and desktop. Similar to an idle restaurant or cat cafe game.">
+<meta name="claude:search" content="A cozy idle tycoon game in Thai about a garden juice cafe run by five plush cats in fruit hats. The player blends drinks to order by hand (pick fruit, add ice, hold and release the blender in the green zone, add a topping) for combos and triple pay, taps to pick fruit, rings a speed bell, starts a dance show where the cats perform on a stage to music, upgrades menus and blenders, dresses the cats and decorates the shop, and collects offline earnings. Bright plush-toy garden look, playable on phones and desktop. Similar to an idle restaurant or cat cafe game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#79c8ee">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap">
@@ -24,10 +24,26 @@
 <nav id="nav" aria-label="เมนูเกม">
   <button data-open="shop" type="button"><img alt=""><span>อัปเกรด</span></button>
   <button data-open="wear" type="button"><img alt=""><span>แต่งตัว</span></button>
-  <button id="bell" type="button" aria-label="เหมียวเร่งสปีด"><img alt=""><span id="bellT">เร่งสปีด</span></button>
+  <button id="mix" type="button" aria-expanded="false"><img alt=""><span>ปั่นเอง</span></button>
   <button data-open="decor" type="button"><img alt=""><span>แต่งร้าน</span></button>
   <button data-open="gift" type="button"><img alt=""><span>ของขวัญ</span></button>
 </nav>
+
+<div id="side">
+  <button id="dance" type="button"><img alt=""><span id="danceT">โชว์เต้น</span></button>
+  <button id="bell" type="button" aria-label="เหมียวเร่งสปีด"><img alt=""><span id="bellT">เร่งสปีด</span></button>
+</div>
+
+<div id="party" hidden>
+  <button id="skip" type="button">จบโชว์</button>
+  <div id="cheerBox"><i aria-hidden="true"><u id="cheerB"></u></i><button id="cheer" class="buy" type="button">เชียร์!</button></div>
+</div>
+
+<section id="bench" hidden aria-label="โต๊ะปั่นน้ำ">
+  <div class="btop"><b id="combo"></b><button id="benchX" class="x" type="button" aria-label="ปิดโต๊ะปั่น"><svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <canvas id="benchC" aria-hidden="true"></canvas>
+  <div class="work"><div id="ticket" aria-live="polite"></div><p id="hint" role="status"></p><div id="picks"></div></div>
+</section>
 
 <section id="panel" hidden aria-labelledby="panelT">
   <div class="top"><h2 id="panelT"></h2><div id="extra"></div><button id="close" type="button" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>

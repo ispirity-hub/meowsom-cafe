@@ -18,9 +18,9 @@ function layout() {
   o.gap = [Math.max(52, W / 2 - cw / 2 - 60), Math.min(W - 52, W / 2 + cw / 2 + 60)];
   o.sign = Math.min(360, W * .4); o.plot = {};
   const deep = cy - hz, two = !land && deep > 500 && W < 980;
-  FRUITS.forEach((f, i) => {
-    if (two) { const r = i < 2 ? 1 : 0, c = i % 2, x = W * (c ? .755 : .245), y = hz + (r ? deep * .56 : deep * .29), s = c ? -1 : 1; o.plot[f] = { x, y, w: W * .4, stand: [x + s * W * .06, y + 66], via: [[W / 2, cy - 90], [W / 2, y + 66]] }; }
-    else { const u = land ? W - 118 / k : W, x = u * (i + .5) / 4, y = hz + deep * .45; o.plot[f] = { x, y, w: u / 4 - 34, stand: [x, y + 58], via: [] }; }
+  ['straw', 'melon', 'orange', 'pine', 'mango'].forEach((f, i, all) => {
+    if (two) { const r = i < 2, x = W * (r ? [.245, .755][i] : { pine: .172, orange: .5, mango: .828 }[f]), y = hz + deep * (r ? .57 : .3), s = Math.sign(W / 2 - x); o.plot[f] = { x, y, w: W * (r ? .4 : .275), stand: [x + s * W * .05, y + 66], via: [[W / 2, cy - 90], [W / 2, y + 66]] }; }
+    else { const u = land ? W - 118 / k : W, x = u * (i + .5) / all.length, y = hz + deep * .45; o.plot[f] = { x, y, w: u / all.length - (W < 1000 ? 16 : 34), stand: [x, y + 58], via: [] }; }
   });
   const lawn = bot - cy - 96; o.laneY = bot - (land ? 26 : 34); o.tables = []; o.seat = [];
   if (!land && (lawn > 430 || W < 1000)) for (const y of lawn > 430 ? [.36, .72] : [.36, .84]) for (const x of [.185, .815]) o.tables.push([W * x, cy + 96 + lawn * y]);
@@ -33,7 +33,7 @@ function layout() {
 }
 function resize() {
   const n = layout(); dpr = Math.min(devicePixelRatio || 1, 2.5); cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
-  L = n; if (sim) sim.relayout(L); baked = {}; paint();
+  L = n; if (sim) sim.relayout(L); baked = {}; paint(); if (party) party.T = stageLayout(); if (bench) benchSize();
 }
 function paint() { // static layers and prop sprites at the current pixel size
   const s = L.k * dpr; bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height; const g = bg.getContext('2d'); g.lineCap = g.lineJoin = 'round'; g.scale(s, s); backdrop(g, L, S);
@@ -72,6 +72,7 @@ function tag(x, y, icon, text, warn) {
   ctx.font = '500 21px Mitr, sans-serif'; const w = ctx.measureText(text).width + 52; ctx.fillStyle = 'rgba(70,30,10,.25)'; ctx.beginPath(); ctx.roundRect(x - w / 2 - 1, y - 16, w, 36, 14); ctx.fill();
   ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 19, w, 36, 14); ctx.fill(); put(icon, x - w / 2 + 21, y - 1, .5, .5); ctx.fillStyle = warn ? '#c4202f' : '#43261a'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x - w / 2 + 39, y);
 }
+function bar(x, y, p) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x - 44, y, 88, 13, 7); ctx.fill(); ctx.fillStyle = '#f0801f'; ctx.beginPath(); ctx.roundRect(x - 41, y + 3, Math.max(7, 82 * Math.min(1, p)), 7, 4); ctx.fill(); }
 const hop = (t, v = 9) => calm ? {} : { up: Math.abs(Math.sin(t * v)) * 13, rot: Math.sin(t * v) * .075 };
 function dusk() { const t = sim.time % 300 / 300; return Math.max(0, Math.min(1, (Math.sin((t - .32) * TAU) - .25) * 1.8)); } // a slow evening every five minutes
 function draw() {
@@ -82,7 +83,7 @@ function draw() {
     else add(p.y, () => tag(p.x, p.y - 8, f, (p.w > 200 ? 'ปลดล็อก ' : '') + fmt(MENU[f].unlock)));
   }
   CATS.forEach((c, i) => {
-    if (c === 'boss') return add(L.backY, () => { const live = sim.bell > 0, busy = sim.orderT > 0; if (sim.bossPet > 0) happy.boss = clock + .1; cat('boss', L.cx[2], L.backY, live ? { ...hop(clock, 13), hide: 1 } : { hide: 1, rot: Math.sin(clock * (busy ? 9 : 1.8)) * (busy ? .045 : .018), sy: 1 + Math.sin(clock * 2.2) * .008 }); });
+    if (c === 'boss') return add(L.backY, () => { const live = sim.bell > 0, busy = sim.orderT > 0 || sim.boss.busy; if (sim.bossPet > 0) happy.boss = clock + .1; cat('boss', L.cx[2], L.backY, live ? { ...hop(clock, 13), hide: 1 } : { hide: 1, rot: Math.sin(clock * (busy ? 9 : 1.8)) * (busy ? .045 : .018), sy: 1 + Math.sin(clock * 2.2) * .008 }); });
     if (!S.lvl[c]) return; const w = sim.work[c], moving = w.path.length > 0;
     add(w.y, () => {
       const m = moving ? hop(clock + i, sim.bell > 0 ? 15 : 10) : w.st === 'make' && !calm ? { rot: Math.sin(clock * 16) * .022, sy: 1 + Math.sin(clock * 16) * .012 } : w.st === 'pick' && !calm ? { rot: Math.sin(clock * 9) * .07, up: Math.abs(Math.sin(clock * 9)) * 6 } : { sy: 1 + Math.sin(clock * 2 + i) * .01, rot: Math.sin(clock * 1.3 + i) * .012 };
@@ -95,9 +96,12 @@ function draw() {
   add(cy + 70, () => {
     ctx.drawImage(cnt, W / 2 - L.cw / 2 - 40, cy - 20, cnt.w, cnt.h);
     CATS.forEach((c, i) => {
-      const x = L.cx[i]; if (c === 'boss') { bellOnCounter(x + 40, cy + 6); return; } if (!S.lvl[c]) return tag(x, cy + 58, c, 'รอเพื่อน');
+      const x = L.cx[i]; if (c === 'boss') {
+        const B = sim.boss, j = B.busy && !calm ? Math.sin(clock * 60) * 1.5 : 0; put('blorange', x - L.sp * .36 + j, cy + 14); bellOnCounter(x + L.sp * .34, cy + 6);
+        if (B.busy) bar(x, cy - 16, B.t / makeTime(S, 'orange')); return tag(x, cy + 24, 'orange', `${B.stock}/${basketCap(S)}`, B.stock < 1);
+      } if (!S.lvl[c]) return tag(x, cy + 58, c, 'รอเพื่อน');
       const w = sim.work[c], on = w.st === 'make', j = on && !calm ? Math.sin(clock * 60) * 1.5 : 0; for (let n = Math.min(2, S.up.blend); n >= 0; n--) put('bl' + c, x + L.sp * .33 - n * 32 + j, cy + 14 - n % 2 * 4);
-      if (on) { const p = Math.min(1, w.t / makeTime(S, c)); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x - 44, cy + 18, 88, 13, 7); ctx.fill(); ctx.fillStyle = '#f0801f'; ctx.beginPath(); ctx.roundRect(x - 41, cy + 21, Math.max(7, 82 * p), 7, 4); ctx.fill(); }
+      if (on) bar(x, cy + 18, w.t / makeTime(S, c));
       tag(x, cy + 58, c, `${w.stock}/${basketCap(S)}`, w.stock < 1);
     });
     if (S.decor.pots) for (const d of [-1, 1]) put('pot', W / 2 + d * (L.cw / 2 + 6), cy + 126);
@@ -109,10 +113,10 @@ function draw() {
   const talk = [];
   for (const g of sim.guests) add(g.y, () => {
     const mv = g.path.length > 0, sit = g.st === 'wait' || g.st === 'drink', y = g.y - (sit ? 16 : 0), m = mv ? hop(clock + g.id, 11) : { up: g.st === 'drink' && !calm ? Math.abs(Math.sin(clock * 6)) * 4 : 0 };
-    if (!sit) soft(g.x, g.y - 2, 32, 8, .2); ctx.save(); ctx.translate(g.x, y - (m.up || 0) * .8); ctx.rotate(m.rot || 0); put((g.st === 'drink' || g.st === 'leave' ? 'h' : 'g') + g.kind, 0, 6); ctx.restore();
+    if (!sit) soft(g.x, g.y - 2, 32, 8, .2); ctx.save(); ctx.translate(g.x, y - (m.up || 0) * .8); ctx.rotate(m.rot || 0); put((g.st === 'drink' || g.st === 'leave' ? 'h' : 'g') + g.kind, 0, 6); if (g.cup && g.st !== 'drink') put('D' + g.f + (g.alt ? 1 : 0), 0, -10); ctx.restore();
     const at = sim.queue.indexOf(g);
     if (at >= 0 && (at === 0 || L.q[4][0] === L.q[0][0]) && g.x > 20) talk.push(() => bubble(g.x + 74, g.y - 92, 'd' + g.f + (g.alt ? 1 : 0)));
-    if (g.st === 'sit' || g.st === 'wait') talk.push(() => bubble(g.x, y - 166, 'd' + g.f + (g.alt ? 1 : 0), Math.max(0, 1 - g.wait / 34)));
+    if (!g.cup && (g.st === 'sit' || g.st === 'wait')) talk.push(() => bubble(g.x, y - 166, 'd' + g.f + (g.alt ? 1 : 0), Math.max(0, 1 - g.wait / 34)));
   });
   for (const t of sim.tips) add(t.y + 60, () => { const b = calm ? 0 : Math.abs(Math.sin(clock * 4 + t.x)) * 5; ctx.fillStyle = 'rgba(255,240,150,.55)'; ctx.beginPath(); ctx.arc(t.x, t.y - 4 - b, 27, 0, TAU); ctx.fill(); put('tip', t.x, t.y + 18 - b); });
   D.sort((a, b) => a[0] - b[0]); for (const d of D) d[1]();
@@ -146,8 +150,13 @@ function on(ev, a, b, c) {
   if (ev === 'pay') { puff({ text: '+' + fmt(b), x: a.x, y: a.y - 150, d: 1.3 }); hearts(a.x, a.y - 112, a.happy); for (let i = 0; i < 3; i++) puff({ s: 'coin', x: a.x, y: a.y - 90, to: hudAt(), d: .7, t: -.1 * i }); sfx('coin'); setTimeout(() => bump('coins'), 700); }
   else if (ev === 'tip') { puff({ text: (c ? 'ทิป ×2  +' : '+') + fmt(Math.max(1, b)), x: a.x, y: a.y - 40, size: c ? 28 : 22, edge: c ? '#b3202f' : '#8a4a06' }); puff({ s: 'coin', x: a.x, y: a.y, to: hudAt(), d: .6 }); if (c) sfx('tip'); }
   else if (ev === 'pick') { const [x, y] = spotOf(L, a.f, sim.ripe[a.f]); puff({ s: a.f, x, y, to: [a.x, a.y - 60], d: .35, arc: 40 }); }
+  else if (ev === 'roll') { const [x, y] = spotOf(L, a.f, sim.ripe[a.f]); puff({ s: a.f, x, y, to: [L.cx[a.i], L.cy + 20], d: .7, arc: 50 }); }
   else if (ev === 'help') { const [x, y] = spotOf(L, a.f, sim.ripe[a.f]); puff({ s: 'big' + a.f, x, y, to: [L.cx[a.i], L.cy + 56], d: .55 }); sfx('pop'); }
   else if (ev === 'serve') { hearts(a.x, a.y - 130, 1); sfx('serve'); }
+  else if (ev === 'hand') {
+    puff({ text: '+' + fmt(b), x: a.x, y: a.y - 150, d: 1.3 }); for (let i = 0; i < 2 + c; i++) puff({ s: 'coin', x: a.x, y: a.y - 90, to: hudAt(), d: .7, t: -.08 * i }); setTimeout(() => bump('coins'), 700); sfx(c === 3 ? 'tip' : 'coin');
+    if (sim.combo && sim.combo % HAND.fever === 0) { sfx('rush'); say(`คอมโบ ${sim.combo}! แมวทั้งร้านไวขึ้น 2 เท่า ${HAND.feverLen} วินาที`, 1); }
+  }
   else if (ev === 'made') sfx('ding'); else if (ev === 'make') sfx('blend');
   else if (ev === 'order') puff({ text: MENU[a.f].fruit, x: L.cx[2], y: L.cy - 176, size: 22, edge: '#b9560a' });
   else if (ev === 'pet') { const w = sim.work[a]; hearts(w ? w.x : L.cx[2], (w ? w.y : L.backY) - 200, 3); sfx('purr'); }
@@ -165,6 +174,7 @@ function wake() { if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
 function note(f, t, d, type = 'sine', v = .2, to = out, slide) { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g).connect(to); o.start(t); o.stop(t + d + .02); }
 const lastS = {};
 function sfx(n) {
+  if (party) return;
   if (!AC || !S.sfx || document.hidden) return; const t = AC.currentTime; if (t - (lastS[n] || -1) < .07) return; lastS[n] = t;
   if (n === 'coin') { note(988, t, .09, 'triangle', .13); note(1319, t + .07, .22, 'triangle', .13); } else if (n === 'tip') [1047, 1319, 1568].forEach((f, i) => note(f, t + i * .05, .2, 'triangle', .15)); else if (n === 'pop') note(380, t, .11, 'sine', .28, out, 820); else if (n === 'serve') note(660, t, .14, 'sine', .14, out, 880); else if (n === 'ding') note(1760, t, .3, 'sine', .07);
   else if (n === 'blend') note(95, t, .5, 'sawtooth', .025, out, 150); else if (n === 'purr') { note(540, t, .16, 'sine', .16, out, 820); note(820, t + .14, .26, 'sine', .14, out, 500); } else if (n === 'bell') for (let i = 0; i < 4; i++) { note(1568, t + i * .13, .5, 'sine', .15); note(3951, t + i * .13, .2, 'sine', .04); }
@@ -172,14 +182,184 @@ function sfx(n) {
 }
 const CH4 = [[262, 330, 392, 494], [220, 262, 330, 392], [175, 262, 349, 440], [196, 294, 349, 494]];
 function tune() { // slow music-box loop, chords with a wandering melody
-  if (!AC || AC.state !== 'running') return; if (!S.music || document.hidden) { nextN = AC.currentTime + .1; return; } if (nextN < AC.currentTime) nextN = AC.currentTime + .05;
+  if (!AC || AC.state !== 'running') return; if (!S.music || document.hidden || party) { nextN = AC.currentTime + .1; return; } if (nextN < AC.currentTime) nextN = AC.currentTime + .05;
   while (nextN < AC.currentTime + .5) { const c = CH4[(step >> 3) % 4], i = step % 8; if (i === 0) note(c[0] / 2, nextN, 2.2, 'triangle', .3, mus); if (i % 2 === 0) note(c[[0, 2, 1, 3][i / 2]], nextN, 1, 'sine', .22, mus); if (Math.random() < .42) note(c[Math.random() * 4 | 0] * 2, nextN, .9, 'sine', .26, mus); nextN += .3; step++; }
 }
+
+/* ---------- dance show: eight beats per move, six moves, everything timed off one beat clock ---------- */
+const BEAT = .5, BEATS = 48, CROWD = 24; // 120 bpm, 24 seconds, taps for a full cheer meter
+let party = null, noiseBuf;
+function stageLayout() {
+  const w = innerWidth, h = innerHeight, k = Math.min(w / 700, h / 900), W = w / k, H = h / k, u = Math.min(W / 700, 1.12), T = { k, W, H, u };
+  T.fy = H * (W > H ? .6 : .58); T.top = W > H ? 78 : Math.max(120, T.fy - 620); T.rx = Math.min(W * .37, 430); T.ry = 62 * u; T.size = 285 * u;
+  const s = k * dpr; T.bg = mk(W, H, s, g => stageArt(g, T)); T.ball = mk(100 * u, 100 * u, s, g => { g.scale(u, u); discoBall(g); });
+  const n = Math.max(6, Math.round(W / 112)); T.crowd = Array.from({ length: n * 2 }, (_, i) => ({ x: (i % n + .5 + (i >= n ? .5 : 0)) * W / n, y: Math.min(H - (i < n ? 150 : 40) * Math.min(1, u) + 20, T.fy + (i < n ? 325 : 445) * u), k: (i * 5 + 2) % 7 })); T.backs = GUESTS.map((_, i) => mk(150, 173, s, g => { g.scale(1.15, 1.15); guest(g, i, 2); }));
+  T.cats = {}; for (const c of CATS) { const d = dancer(c, S.wear[c]), z = T.size / 660 * (c === 'boss' ? 1.1 : 1), q = z * s; T.cats[c] = { z, ax: d.ax * z, ny: d.ny * z, w: d.w * z, h: d.h * z, body: shrink(d.body, d.w * q, d.h * q), heads: d.heads.map(e => shrink(e, d.w * q, d.h * q)) }; }
+  return T;
+}
+function startShow() {
+  if (party) return; const left = showWait(S); if (left > 0) { sfx('no'); return say(`แมว ๆ ขอพักก่อน อีก ${Math.ceil(left)} วินาที`); }
+  closeBench(); if (open) show(open); party = { t: -1, cheer: 0, taps: 0, step: 0, bits: [], joy: 0, T: stageLayout() }; S.showAt = Date.now(); save(true);
+  $('party').hidden = false; document.body.classList.add('party'); $('cheerB').style.width = '0'; $('cheer').focus({ preventScroll: true });
+}
+function cheer(x, y) {
+  const p = party; if (!p) return; p.taps++; p.cheer = Math.min(1, p.taps / CROWD); p.joy = p.t + .8; $('cheerB').style.width = p.cheer * 100 + '%'; const { W, H } = p.T;
+  for (let i = 0; i < 3; i++) p.bits.push({ x: x ?? W * (.2 + Math.random() * .6), y: y ?? H - 190, vx: (Math.random() - .5) * 160, vy: -320 - Math.random() * 220, g: 260, t: 0, d: 1.5, s: ['heart', 'coin', 'heart'][i] });
+  if (AC && S.sfx) clap(AC.currentTime, .16);
+}
+function endShow() {
+  const p = party; if (!p) return; const part = Math.max(0, Math.min(1, p.t / (BEATS * BEAT))), v = Math.round(showPay(S, p.cheer) * part), h = Math.round((8 + 12 * p.cheer) * part);
+  party = null; $('party').hidden = true; document.body.classList.remove('party'); sim.earn(v); S.hearts += h; if (part > .5) { sim.rush = RUSH_LEN; } save(true); hud(); sfx('level'); $('dance').focus({ preventScroll: true });
+  modal(`<canvas class="cast" id="cast"></canvas><h2>${p.cheer >= 1 ? 'คนดูกรี๊ดสนั่น!' : 'โชว์จบแล้ว!'}</h2><p>คนดูเชียร์ ${p.taps} ครั้ง ได้หัวใจ ${h} ดวง${part > .5 ? '<br>ลูกค้ากำลังแห่มาที่ร้านต่อเลย' : ''}</p><div class="sum"><img src="${coinURL()}" alt="">${fmt(v)}</div><button class="buy wide" type="button" data-close>กลับไปที่ร้าน</button>`, CATS);
+}
+// One cat's pose at beat b. i = place in line, so moves can ripple across the stage.
+function pose(b, i) {
+  const m = { a: i, x: 0, up: 0, rot: 0, skew: 0, sx: 1, sy: 1, head: 0, joy: 0 }; if (b < 0) return { ...m, sy: 1 + Math.sin(b * 4 + i) * .01 };
+  const ph = Math.min(5, Math.floor(b / 8)), q = b % 8, s = Math.sin(Math.PI * b), land = Math.abs(s), amp = calm ? .35 : 1, side = i % 2 ? -1 : 1, ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  m.up = land * 12; m.sy = .965 + land * .05; m.sx = 1.025 - land * .035;
+  if (ph === 0) { m.skew = s * .1; m.head = -s * .17; }                                                               // groove on the spot
+  if (ph === 1) { m.x = Math.sin(Math.PI * b / 2) * 46; m.up = land * 26; m.rot = Math.cos(Math.PI * b / 2) * .07; m.head = -m.rot * 1.8; } // side steps
+  if (ph === 2) { const j = ((q - i * .5) % 4 + 4) % 4, on = q >= i * .5; if (on && j < 1) { m.up = Math.sin(Math.PI * j) * 120; m.sy = 1.05; m.sx = .97; m.joy = 1; } m.head = s * .1; } // wave of jumps
+  if (ph === 3) { const j = (q % 4) - i * .22, t = ease(j / 1.6); if (t > 0 && t < 1) { const c = Math.cos(t * TAU); m.sx = Math.sign(c || 1) * Math.max(.14, Math.abs(c)); m.up = Math.sin(Math.PI * t) * 46; } else { m.skew = s * .09 * side; m.head = -s * .15 * side; } } // spins
+  if (ph === 4) { m.a = i + 5 * ease(q / 8); m.up = land * 24; m.rot = s * .05; m.head = -s * .1; m.joy = q > 6; }     // everyone circles the stage
+  if (ph === 5) { if (q < 6) { const j = q % 2; m.up = Math.sin(Math.PI * Math.min(1, j / 1.2)) * 130 * (j < 1.2); m.rot = (Math.floor(q / 2) % 2 ? 1 : -1) * .1 * Math.sin(Math.PI * Math.min(1, j / 1.2)); m.head = m.rot; } else { const t = ease(q - 6); m.up = 0; m.sy = 1 + .05 * t; m.sx = 1; m.rot = -.06 * side * t; m.head = .16 * side * t; } m.joy = 1; } // finale and pose
+  for (const k of ['x', 'up', 'rot', 'skew', 'head']) m[k] *= amp; if (calm) m.sx = 1; return m;
+}
+const LINE = { boss: 0, melon: 1, straw: 2, mango: 3, pine: 4 }; // places around the ellipse, boss in front
+function drawShow() {
+  const p = party, T = p.T, { W, H, u, fy, k } = T, s = k * dpr, b = p.t / BEAT, beat = b < 0 ? 0 : 1 - b % 1; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(T.bg, 0, 0, cv.width, cv.height); ctx.setTransform(s, 0, 0, s, 0, 0);
+  // mirror ball and drifting light spots
+  const by = T.top + 130 * u + (T.fy - T.top > 560 ? 40 : 0); ctx.strokeStyle = '#d8c8a0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2, T.top + 40 * u); ctx.lineTo(W / 2, by - 48 * u); ctx.stroke(); ctx.drawImage(T.ball, W / 2 - 50 * u, by - 50 * u, 100 * u, 100 * u);
+  for (let i = 0; i < 22; i++) { const a = i * 2.4 + p.t * (calm ? .1 : .5), r = .3 + (i * 37 % 60) / 100, x = W / 2 + Math.cos(a) * r * (T.r - T.l) * .5, y = by + 60 * u + (i * 53 % 100) / 100 * (T.back - by - 40 * u); ctx.fillStyle = ['rgba(255,236,170,.4)', 'rgba(255,170,190,.36)', 'rgba(150,230,220,.36)'][i % 3]; ctx.beginPath(); ctx.ellipse(x, y, 11 * u, 8 * u, 0, 0, TAU); ctx.fill(); }
+  // chasing bulbs around the sign
+  const [sx, sy, sw, sh] = T.sign, n = 34; for (let i = 0; i < n; i++) { const d = i / n * 2 * (sw + sh), [x, y] = d < sw ? [sx + d, sy] : d < sw + sh ? [sx + sw, sy + d - sw] : d < 2 * sw + sh ? [sx + sw - (d - sw - sh), sy + sh] : [sx, sy + sh - (d - 2 * sw - sh)], on = (i + Math.floor(Math.max(0, b))) % 2; ctx.fillStyle = on ? '#fff3b8' : '#d98a2a'; ctx.beginPath(); ctx.arc(x, y, (on ? 6.5 : 5) * u, 0, TAU); ctx.fill(); }
+  const L5 = CATS.map(c => { const i = LINE[c], m = pose(b, i), a = TAU / 4 + m.a * TAU / 5, d = Math.sin(a); return { c, m, x: W / 2 + Math.cos(a) * T.rx + m.x * u, y: fy + 40 * u + d * T.ry, z: .93 + d * .1 }; }).sort((a, b) => a.y - b.y);
+  // spotlights sit behind the dancers so faces stay clear
+  [['255,226,140', -.75, 0], ['255,150,175', .8, 2], ['140,228,220', .05, 4]].forEach(([c, x, o]) => { const X = W / 2 + x * (T.r - T.l) * .4, tx = W / 2 + Math.sin(p.t * (calm ? .2 : .9) + o) * T.rx * .8, q = ctx.createLinearGradient(0, T.top, 0, T.front); q.addColorStop(0, `rgba(${c},.5)`); q.addColorStop(1, `rgba(${c},.1)`); ctx.fillStyle = q; ctx.beginPath(); ctx.moveTo(X - 8, T.top + 50 * u); ctx.lineTo(X + 8, T.top + 50 * u); ctx.lineTo(tx + 105 * u, fy + 60 * u); ctx.lineTo(tx - 105 * u, fy + 60 * u); ctx.fill(); ctx.fillStyle = `rgba(${c},.28)`; ctx.beginPath(); ctx.ellipse(tx, fy + 60 * u, 118 * u, 30 * u, 0, 0, TAU); ctx.fill(); });
+  for (const { c, m, x, y, z } of L5) {
+    const d = T.cats[c], up = m.up * u, f = 1 - Math.min(.45, up / 260); soft(x, y, 74 * u * z * f, 15 * u * z * f, .3); ctx.save(); ctx.translate(x, y - up); ctx.transform(1, 0, m.skew, 1, 0, 0); ctx.rotate(m.rot); ctx.scale(m.sx * z, m.sy * z); ctx.translate(-d.ax, -d.h + 6);
+    ctx.drawImage(d.body, 0, 0, d.w, d.h); ctx.translate(d.ax, d.ny); ctx.rotate(m.head); ctx.translate(-d.ax, -d.ny + Math.abs(m.head) * -8); ctx.drawImage(d.heads[m.joy || p.joy > p.t ? 1 : 0], 0, 0, d.w, d.h); ctx.restore();
+  }
+  T.crowd.forEach((g, i) => { const h = b < 0 || calm ? 0 : Math.abs(Math.sin(Math.PI * (b + i % 2 * .5))) * (10 + 16 * p.cheer), im = T.backs[g.k], w = 118, y = g.y - h, a = Math.sin(Math.PI * b / 2 + i) * .35; ctx.save(); ctx.translate(g.x + 34, y - 62); ctx.rotate(a); ctx.fillStyle = ['#ffe27a', '#ff9fc0', '#8ff0e0'][i % 3]; ctx.beginPath(); ctx.roundRect(-4, -58, 8, 50, 4); ctx.fill(); ctx.restore(); ctx.drawImage(im, g.x - w / 2, y - w * 1.09, w, w * 1.153); });
+  for (const f of p.bits) { ctx.globalAlpha = Math.min(1, (f.d - f.t) * 2); if (f.s) put(f.s, f.x, f.y, .5, .5); else { ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.t * f.r); ctx.fillStyle = f.c; ctx.fillRect(-6, -3.5 * Math.cos(f.t * 7), 12, 7 * Math.cos(f.t * 7)); ctx.restore(); } } ctx.globalAlpha = 1;
+  if (b < 0) { ctx.font = `600 ${64 * u}px Mitr, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 14; ctx.lineJoin = 'round'; ctx.strokeStyle = '#8a1424'; const y = by; ctx.strokeText('พร้อมนะ!', W / 2, y); ctx.fillStyle = '#fff7da'; ctx.fillText('พร้อมนะ!', W / 2, y); }
+}
+function stepShow(dt) {
+  const p = party, T = p.T, a = Math.floor(p.t / BEAT); p.t += dt; const b = Math.floor(p.t / BEAT);
+  if (!calm && b !== a && b >= 0 && (b % 8 === 0 || b >= 40)) for (let i = 0; i < 16; i++) p.bits.push({ x: Math.random() * T.W, y: T.top + 40, vx: (Math.random() - .5) * 120, vy: 60 + Math.random() * 120, g: 60, t: 0, d: 2.6, r: (Math.random() - .5) * 9, c: ['#ffd04a', '#ff8fa8', '#5cc9b8', '#f0801f', '#fff6e0'][i % 5] });
+  for (const f of p.bits) { f.t += dt; f.vy += f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; } p.bits = p.bits.filter(f => f.t < f.d).slice(-160); band(); if (p.t > BEATS * BEAT + 1) endShow();
+}
+function clap(t, v, hi = 1500) { if (!noiseBuf) { noiseBuf = AC.createBuffer(1, AC.sampleRate * .2, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hi; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .13); n.connect(f).connect(g).connect(out); n.start(t); n.stop(t + .15); }
+const PROG = [[349, 440, 523, 87], [392, 494, 587, 98], [330, 392, 494, 82], [440, 523, 659, 110]]; // F G Em Am, bass last
+const TUNE8 = [880, 0, 784, 880, 0, 1047, 880, 0, 784, 0, 659, 784, 0, 587, 659, 0, 784, 0, 659, 784, 0, 988, 784, 0, 880, 0, 784, 659, 0, 784, 880, 1047];
+function band() { // sixteenth-note sequencer, scheduled just ahead of the beat clock
+  const p = party; if (!AC || AC.state !== 'running' || !S.music) { p.step = Math.max(p.step, Math.ceil(p.t / (BEAT / 4))); return; }
+  while (p.step < BEATS * 4 && p.step * BEAT / 4 < p.t + .12) {
+    const n = p.step++, t = AC.currentTime + Math.max(0, n * BEAT / 4 - p.t), c = PROG[(n >> 4) % 4], i = n % 16; if (n * BEAT / 4 < p.t - .1) continue;
+    if (i % 4 === 0) note(150, t, .16, 'sine', .5, out, 46); if (i % 4 === 2) clap(t, .05, 7000); if (i % 8 === 4) clap(t, .16); if (i % 2 === 0) note(c[3] * (i % 4 ? 2 : 1), t, .2, 'triangle', .26);
+    if ([3, 6, 11, 14].includes(i)) for (const f of c.slice(0, 3)) note(f, t, .16, 'triangle', .06); const m = n % 2 === 0 && n >= 32 && TUNE8[(n >> 1) % 32]; if (m) note(m, t, .24, 'square', .035);
+  }
+  if (p.step === BEATS * 4) { p.step++; for (const f of [349, 440, 523, 698, 1047]) note(f, AC.currentTime + Math.max(0, BEATS * BEAT - p.t), 1.2, 'triangle', .09); }
+}
+$('dance').onclick = () => { wake(); startShow(); }; $('skip').onclick = endShow; $('cheer').onclick = () => cheer();
+
+/* ---------- the player's blending table: fruit, ice, hold to blend, topping ---------- */
+let bench = null, benchHum = null, benchArt = {};
+const HINT = { fruit: 'เลือกผลไม้ตามที่สั่ง', ice: 'ใส่น้ำแข็งให้ถูกปริมาณ', blend: 'กดค้างไว้ แล้วปล่อยตอนเข็มถึงโซนเขียว', top: 'แต่งหน้าแก้วแล้วเสิร์ฟเลย' };
+const GRADE = ['', 'พอดื่มได้', 'อร่อย!', 'เป๊ะมาก!'];
+const iceURL = n => icon('ice' + n, 64, 64, g => iceIcon(g, n)), topURL = t => icon('top' + t, 64, 64, TOP_ART[t]), fruitURL = f => icon('fr' + f, 64, 66, FRUIT_ART[f]);
+function openBench() {
+  if (bench || party) return; if (open) show(open); bench = { g: null, t: 0, bits: [] }; sim.handOpen = true; sim.combo = 0;
+  $('bench').hidden = false; document.body.classList.add('mixing'); $('mix').setAttribute('aria-expanded', true); benchSize(); nextOrder();
+}
+function closeBench(lost) { // lost: the shop itself was reloaded, so there is no guest to hand back
+  if (!bench) return; hum(false); if (!lost) { sim.unclaim(); sim.handOpen = false; sim.combo = 0; }
+  bench = null; $('bench').hidden = true; document.body.classList.remove('mixing'); $('mix').setAttribute('aria-expanded', false); if (!lost) save(true);
+}
+function nextOrder() {
+  const b = bench, g = sim.claim(); hum(false); Object.assign(b, { g, t: 0, i: 0, slips: 0, level: 0, hold: false, has: {}, stars: 0, pay: 0, o: g && handOrder(S, sim.combo) }); benchUI();
+}
+const stepOf = b => b.g && b.i < b.o.steps.length ? b.o.steps[b.i] : '';
+function benchUI() {
+  const b = bench, st = stepOf(b); $('combo').textContent = sim.combo > 1 ? `คอมโบ ${sim.combo}  ×${comboMul(sim.combo).toFixed(1)}` : 'โต๊ะปั่นน้ำ'; $('combo').className = sim.combo > 1 ? 'hot' : '';
+  if (!b.g) { $('ticket').innerHTML = ''; $('hint').textContent = 'กำลังรอลูกค้าคนต่อไป'; $('picks').innerHTML = ''; return; }
+  const o = b.o, chip = { fruit: () => [fruitURL(b.g.f), MENU[b.g.f].fruit], ice: () => [iceURL(o.ice), ICE[o.ice]], top: () => [topURL(o.top), TOPS[o.top]] };
+  $('ticket').innerHTML = o.steps.filter(s => chip[s]).map(s => { const [src, name] = chip[s](), k = o.steps.indexOf(s); return `<span class="${k < b.i ? 'ok' : k === b.i ? 'now' : ''}"><img src="${src}" alt="">${name}</span>`; }).join('');
+  if (!st) { $('hint').textContent = ''; $('picks').innerHTML = `<div class="grade g${b.stars}"><b>${'★'.repeat(b.stars)}<s>${'★'.repeat(3 - b.stars)}</s></b><span>${GRADE[b.stars]}</span><em>+${fmt(b.pay)}</em></div>`; return; }
+  $('hint').textContent = HINT[st];
+  const pick = (v, src, name) => `<button type="button" data-pick="${v}"><img src="${src}" alt=""><span>${name}</span></button>`;
+  $('picks').innerHTML = st === 'fruit' ? openFruits(S).map(f => pick(f, fruitURL(f), MENU[f].fruit)).join('') : st === 'ice' ? ICE.map((n, i) => pick(i, iceURL(i), n.replace('น้ำแข็ง', ''))).join('') : st === 'top' ? Object.keys(TOPS).map(t => pick(t, topURL(t), TOPS[t])).join('')
+    : `<div id="meter" aria-hidden="true"><i class="zone" style="left:${(o.zone - o.half) * 100}%;width:${o.half * 200}%"></i><i class="gold" style="left:${(o.zone - o.half * .42) * 100}%;width:${o.half * 84}%"></i><b id="needle"></b></div><button id="blendB" type="button">กดค้างเพื่อปั่น</button>`;
+}
+function pickOne(v, el) {
+  const b = bench, st = stepOf(b); if (!st || st === 'blend') return; const want = st === 'fruit' ? b.g.f : st === 'ice' ? String(b.o.ice) : b.o.top;
+  if (v !== want) { b.slips++; b.sad = b.t + .7; sfx('no'); el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); $('hint').textContent = 'ยังไม่ใช่อันนี้ ดูใบสั่งอีกที'; return; }
+  b.has[st] = b.t; sfx('pop'); b.i++; if (stepOf(b)) benchUI(); else finish();
+}
+function hold(on) {
+  const b = bench; if (!b || stepOf(b) !== 'blend' || b.hold === on) return; b.hold = on; $('blendB')?.classList.toggle('on', on); hum(on);
+  if (on) return; if (b.level < .08) { b.level = 0; needle(); return; } // a slip of the finger, not a pour
+  b.mix = b.level; b.i++; sfx('ding'); if (stepOf(b)) benchUI(); else finish();
+}
+const needle = () => { const n = $('needle'); if (n) n.style.left = bench.level * 100 + '%'; };
+function finish() {
+  const b = bench; b.stars = handStars(b.o, b.mix, b.slips); b.doneAt = b.t; b.kind = b.g.kind; b.pay = sim.handServe(b.stars); b.i = b.o.steps.length; benchUI(); hud();
+  const [n, s] = [[0, 0], [4, 'coin'], [8, 'coin'], [16, 'heart']][b.stars]; for (let i = 0; i < n; i++) b.bits.push({ s: i % 3 ? 'coin' : s, x: 400, y: 120, vx: (Math.random() - .5) * 330, vy: -140 - Math.random() * 210, t: 0 });
+}
+function hum(on) { // blender motor; the pitch climbs with the needle so it can be played by ear
+  if (benchHum) { const { g, n } = benchHum, t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .03); for (const o of n) o.stop(t + .2); benchHum = null; }
+  if (!on || !AC || !S.sfx) return; const t = AC.currentTime, g = AC.createGain(), f = AC.createBiquadFilter(), left = bench.o.time * (1 - bench.level); f.type = 'lowpass'; f.frequency.value = 900; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .05); f.connect(g).connect(out);
+  benchHum = { g, n: [1, 1.5].map(k => { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(90 * k, t); o.frequency.linearRampToValueAtTime(260 * k, t + left); o.connect(f); o.start(t); return o; }) };
+}
+function stepBench(dt) {
+  const b = bench; b.t += dt; for (const f of b.bits) { f.t += dt; f.vy += 520 * dt; f.x += f.vx * dt; f.y += f.vy * dt; } b.bits = b.bits.filter(f => f.t < 1.4);
+  if (!b.g) { if (b.t > .4) nextOrder(); return; }
+  if (b.hold) { b.level = Math.min(1, b.level + dt / b.o.time); needle(); if (b.level >= 1) hold(false); }
+  if (!stepOf(b) && b.t - b.doneAt > (b.stars === 3 ? 1.15 : .95)) nextOrder();
+}
+function benchSize() { // logical scene: 560 x 270, always fully visible
+  const c = $('benchC'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const k = Math.min(w / 540, h / 262), W = w / k, H = h / k, s = k * dpr, A = benchArt = { k, W, H, s, cups: {}, bg: mk(W, H, s, g => benchBack(g, W, H)) }; rand = rng(5);
+  A.base = mk(160, 250, s, bigBase); A.glass = mk(160, 250, s, bigGlass); A.fruit = Object.fromEntries(FRUITS.map(f => [f, mk(64, 66, s, FRUIT_ART[f])])); A.guest = GUESTS.map((_, i) => [0, 1].map(m => mk(182, 210, s, g => { g.scale(1.4, 1.4); guest(g, i, m); })));
+  A.cat = [0, 2].map(e => { const d = dressed('boss', S.wear.boss, e), z = 262 / d.height, im = shrink(d, d.width * z * s, 262 * s); im.lw = d.width * z; return im; });
+}
+function drawBench() {
+  const b = bench, A = benchArt; if (!A.k) return; const x = $('benchC').getContext('2d'), { W, H, s } = A, st = stepOf(b), tb = H - 62, o0 = (W - 540) / 2, done = b.g && !st, joy = done && b.stars > 1, wob = b.hold && !calm ? Math.sin(b.t * 70) * 2 : 0;
+  x.setTransform(s, 0, 0, s, 0, 0); x.imageSmoothingQuality = 'high'; const im = (c, l, t, w = c.w, h = c.h) => x.drawImage(c, l, t, w, h); im(A.bg, 0, 0, W, H);
+  x.save(); x.beginPath(); x.rect(0, 0, W, tb + 4); x.clip();
+  const up = joy && !calm ? Math.abs(Math.sin(b.t * 9)) * 12 : 0, C = A.cat[joy ? 1 : 0]; im(C, o0 + 462 - C.lw / 2, tb - 196 - up + (calm ? 0 : Math.sin(b.t * 2) * 1.5), C.lw, 262);
+  if (b.g) { const p = Math.min(1, b.t / .3), out = done ? Math.max(0, b.t - b.doneAt - .75) * 900 : 0, gy = tb - 158 - (joy && !calm ? Math.abs(Math.sin(b.t * 9 + 1)) * 14 : 0); im(A.guest[b.g.kind][joy ? 1 : 0], o0 + 8 - (1 - p * (2 - p)) * 230 - out + (b.sad > b.t && !calm ? Math.sin(b.t * 45) * 5 : 0), gy); }
+  x.restore();
+  if (b.g && !done) { const left = Math.max(0, 1 - b.g.wait / HAND.patience); x.fillStyle = '#fff'; x.beginPath(); x.roundRect(o0 + 44, 12, 112, 18, 9); x.fill(); x.fillStyle = left > .5 ? '#4f9f45' : left > .2 ? '#f0a01f' : '#e2574e'; x.beginPath(); x.roundRect(o0 + 47, 15, Math.max(12, 106 * left), 12, 6); x.fill(); }
+  // blender: chunks and ice drop in, then melt into juice as the needle climbs
+  const bx = o0 + 196 + wob, by = H - 256; im(A.base, bx, by);
+  if (b.g && b.has.fruit !== undefined) {
+    const f = b.g.f, lv = done || st === 'top' ? 1 : Math.min(1, b.level * 1.6), pour = done ? Math.max(0, 1 - (b.t - b.doneAt) * 4) : 1; x.save(); x.translate(bx, by); x.clip(P(JAR));
+    if (lv > 0) { const y = 160 - (34 + 62 * lv) * pour, w = b.hold && !calm ? 9 : 2; x.fillStyle = PULP[f]; x.beginPath(); x.moveTo(0, 170); for (let i = 0; i <= 16; i++) x.lineTo(i * 10, y + Math.sin(i * .8 + b.t * 16) * w - (b.hold && !calm ? Math.cos((i - 8) / 8 * 1.5) * -14 : 0)); x.lineTo(160, 170); x.fill(); x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(46 + (i * 29 + b.t * (b.hold ? 160 : 8)) % 70, y + 16 + i * 9 % 44, 3 + i % 3, 0, TAU); x.fill(); } }
+    if (lv < 1) { x.globalAlpha = 1 - lv; const fall = (t, i) => Math.min(0, -170 + Math.max(0, t - i * .06) * 900); [[36, 100], [74, 104], [54, 66]].forEach(([l, t], i) => im(A.fruit[f], l + (b.hold ? Math.sin(b.t * 40 + i * 2) * 7 : 0), t + fall(b.t - b.has.fruit, i), 50, 52)); if (b.has.ice !== undefined && b.o.ice) { x.save(); x.translate(0, fall(b.t - b.has.ice, 0)); cubes(x, 62, 88, b.o.ice, 15); x.restore(); } x.globalAlpha = 1; }
+    x.restore();
+  }
+  im(A.glass, bx, by);
+  if (b.g && (st === 'top' || done)) { // the finished glass
+    const key = b.g.f + (b.o.ice || 0) + (done ? b.o.top || '' : ''), c = A.cups[key] ||= (rand = rng(12), mk(64, 92, s * 1.75, g => handCup(g, b.g.f, b.o.ice || 0, done ? b.o.top : ''))), q = done ? b.t - b.doneAt : 0, go = Math.max(0, q - .45) * 2.6, e = Math.min(1, go), pop = done && !calm ? 1 + Math.max(0, .22 - q) * .9 : 1, X = o0 + 372 - e * 268, Y = H - 20 - Math.sin(e * Math.PI) * 60;
+    if (go < 1.4) im(c, X - 56 * pop, Y - 161 * pop, 112 * pop, 161 * pop);
+  }
+  if (done) { x.font = '600 46px Mitr, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 11; x.lineJoin = 'round'; x.strokeStyle = b.stars === 3 ? '#a11a2b' : b.stars === 2 ? '#2a6127' : '#7a5a45'; const y = 52 - (calm ? 0 : Math.max(0, .2 - (b.t - b.doneAt)) * 90); x.strokeText(GRADE[b.stars], W / 2, y); x.fillStyle = '#fff7da'; x.fillText(GRADE[b.stars], W / 2, y); }
+  for (const f of b.bits) { x.globalAlpha = Math.min(1, (1.4 - f.t) * 2); const c = sprites[f.s]; x.drawImage(c, o0 + f.x - 16, f.y - 16, 32, 32 * c.h / c.w); } x.globalAlpha = 1;
+}
+$('mix').onclick = () => { wake(); if (bench) closeBench(); else openBench(); }; $('benchX').onclick = () => closeBench();
+$('picks').addEventListener('click', e => { const p = e.target.closest('[data-pick]'); wake(); if (p && bench) pickOne(p.dataset.pick, p); });
+$('picks').addEventListener('pointerdown', e => { if (e.target.id !== 'blendB') return; e.preventDefault(); wake(); try { e.target.setPointerCapture(e.pointerId); } catch {} hold(true); });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => hold(false)); $('picks').addEventListener('contextmenu', e => e.preventDefault());
+// keyboard: 1-5 pick, hold space to blend
+addEventListener('keydown', e => { if (!bench || $('modal').open) return; if (e.key === 'Escape') return closeBench(); if (e.key === ' ' && stepOf(bench) === 'blend') { e.preventDefault(); if (!e.repeat) { wake(); hold(true); } return; } const p = !e.repeat && $('picks').querySelectorAll('[data-pick]')[e.key - 1]; if (p) { wake(); pickOne(p.dataset.pick, p); } });
+addEventListener('keyup', e => { if (e.key === ' ') hold(false); }); addEventListener('blur', () => hold(false));
 
 /* ---------- interface ---------- */
 const icons = {}, icon = (k, w, h, fn, s = 2) => icons[k] ||= (rand = rng(9), mk(w, h, s, fn).toDataURL());
 const drinkIcon = (f, a) => icon('d' + f + a, 64, 86, DRINK_ART[f + a]);
 function upIcon(k) {
+  if (k === 'hand') return icon('mix', 64, 64, mixIcon);
   const pair = (a, b) => g => { a(g); g.save(); g.translate(34, 34); g.scale(.5, .5); b(g); g.restore(); };
   return { speed: () => icon('u1', 62, 98, g => blender(g, 'straw')), blend: () => icon('u2', 100, 100, g => { blender(g, 'melon'); g.translate(38, 2); blender(g, 'pine'); }), seats: () => icon('u3', 74, 50, stool), basket: () => icon('u4', 90, 72, g => basket(g, 'straw')),
     walk: () => icon('u5', 64, 64, g => { for (const [x, y] of [[20, 40], [44, 22]]) { ball(g, x, y + 4, 9, 7, '#f08a2c'); for (const d of [-9, 0, 9]) ball(g, x + d, y - 8 - (d ? 0 : 3), 4, 4.6, '#f08a2c'); } }), garden: () => icon('u6', 106, 70, g => { bush(g, '#6fae48'); for (const [x, y] of [[20, 26], [48, 12], [66, 34]]) { g.save(); g.translate(x, y); g.scale(.4, .4); FRUIT_ART.straw(g); g.restore(); } }) }[k]();
@@ -223,18 +403,20 @@ function render() {
   if (!open) return; const l = $('list'), y = l.scrollTop, f = document.activeElement?.dataset?.act; $('panelT').textContent = TITLES[open]; l.innerHTML = VIEWS[open](); l.scrollTop = y; if (f) $('panel').querySelector(`[data-act="${f}"]`)?.focus({ preventScroll: true }); afford();
   const d = $('doll'); if (d) { const c = dressed(who, S.wear[who], 0); d.width = 417; d.height = 700; const g = d.getContext('2d'), k = Math.min(417 / c.width, 700 / c.height); g.imageSmoothingQuality = 'high'; shadow(g, 208, 680, 150, 18, .3); g.drawImage(c, (417 - c.width * k) / 2, 696 - c.height * k, c.width * k, c.height * k); }
 }
-function show(v) { open = open === v ? '' : v; $('panel').hidden = !open; for (const b of document.querySelectorAll('[data-open]')) { b.classList.toggle('on', b.dataset.open === open); b.setAttribute('aria-expanded', b.dataset.open === open); } if (open) { $('list').scrollTop = 0; render(); $('list').scrollTop = 0; } }
+function show(v) { if (v && open !== v) closeBench(); open = open === v ? '' : v; $('panel').hidden = !open; for (const b of document.querySelectorAll('[data-open]')) { b.classList.toggle('on', b.dataset.open === open); b.setAttribute('aria-expanded', b.dataset.open === open); } if (open) { $('list').scrollTop = 0; render(); $('list').scrollTop = 0; } }
 function afford() { for (const b of $('panel').querySelectorAll('[data-cost]')) b.classList.toggle('no', +b.dataset.cost > S.coins); }
 function hud() {
   $('coinN').textContent = fmt(S.coins); $('rateN').textContent = '~' + fmt(income(S) * 60) + '/นาที'; const c = cafeLevel(S.hearts); $('lvN').textContent = 'ร้านระดับ ' + c.n; $('lvB').style.width = c.have / c.need * 100 + '%';
   const g = goalAt(S), G = $('goal'); { const [a, b] = g.p(S), done = a >= b; G.classList.toggle('done', done); $('goalT').textContent = done ? 'สำเร็จ! แตะรับรางวัล' : g.t; $('goalB').style.width = Math.min(1, a / b) * 100 + '%'; $('goalN').textContent = done ? '+' + fmt(g.r) : `${fmt(Math.min(a, b))}/${fmt(b)}`; }
-  const B = $('bell'), live = sim.bell > 0, cd = sim.bellCd > 0; B.className = live ? 'live' : cd ? 'cool' : 'ready'; B.style.setProperty('--p', (live ? sim.bell / BELL_LEN : cd ? 1 - sim.bellCd / BELL_CD : 1) * 100 + '%'); $('bellT').textContent = live ? `×2 ${Math.ceil(sim.bell)} วิ` : cd ? `${Math.ceil(sim.bellCd)} วิ` : 'เร่งสปีด';
+  const B = $('bell'), live = sim.bell > 0, cd = sim.bellCd > 0; B.className = live ? 'live' : cd ? 'cool' : 'ready'; $('bellT').textContent = live ? `×2 ${Math.ceil(sim.bell)} วิ` : cd ? `${Math.ceil(sim.bellCd)} วิ` : 'เร่งสปีด';
+  $('mix').classList.toggle('call', !bench && S.hand < 3);
+  const wait = Math.ceil(showWait(S)); $('dance').className = wait ? 'cool' : 'ready'; $('danceT').textContent = wait ? `${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}` : 'โชว์เต้น';
   const can = FRUITS.some(f => menuCost(S, f) <= S.coins) || Object.keys(UPS).some(k => S.up[k] < UPS[k].max && upCost(S, k) <= S.coins); document.querySelector('[data-open=shop]').classList.toggle('dot', can); document.querySelector('[data-open=gift]').classList.toggle('dot', S.daily.day !== day()); if (open) afford();
 }
 const spend = c => { if (c > S.coins) { sfx('no'); say(`ขาดอีก ${fmt(Math.ceil(c - S.coins))} เหรียญ`); return false; } S.coins -= c; sfx('buy'); return true; };
 const ACT = {
   bulk(n) { bulk = n === 'max' ? n : +n; }, who(c) { who = c; },
-  menu(f) { const { n, c } = menuBulk(S, f, bulk), a = S.lvl[f]; if (!spend(c)) return; S.lvl[f] += n; const m = MILES.find(q => a < q && S.lvl[f] >= q); sim.pet(f); if (m) say(`${MENU[f].fruit} Lv.${m} ราคาคูณ 2${m === ALT_LEVEL && MENU[f].drinks[1] ? ' เปิดเมนู' + MENU[f].drinks[1] + 'แล้ว' : ''}`, 1); },
+  menu(f) { const { n, c } = menuBulk(S, f, bulk), a = S.lvl[f]; if (!spend(c)) return; S.lvl[f] += n; const m = MILES.find(q => a < q && S.lvl[f] >= q); sim.pet(f === 'orange' ? 'boss' : f); if (m) say(`${MENU[f].fruit} Lv.${m} ราคาคูณ 2${m === ALT_LEVEL && MENU[f].drinks[1] ? ' เปิดเมนู' + MENU[f].drinks[1] + 'แล้ว' : ''}`, 1); },
   unlock(f) { if (!spend(MENU[f].unlock)) return; S.lvl[f] = 1; const w = sim.work[f]; w.x = L.cx[w.i]; w.y = L.backY; w.path = []; paint(); show(''); sfx('level'); sim.pet(f); modal(`<canvas class="cast" id="cast"></canvas><h2>${MENU[f].cat}เข้าทีมแล้ว!</h2><p>${MENU[f].drinks[0]}พร้อมเสิร์ฟ<br>${MENU[f].perk}</p><button class="buy wide" type="button" data-close>เริ่มงานกันเลย</button>`, [f]); },
   up(k) { if (S.up[k] < UPS[k].max && spend(upCost(S, k))) S.up[k]++; },
   wear(id) { const v = WEAR[id]; if (!S.own[id]) { if (v.gift) return say('รับได้จากของขวัญวันที่ 7'); if (!spend(v.cost)) return; S.own[id] = 1; } const w = S.wear[who] ||= {}; if (w[v.slot] === id) delete w[v.slot]; else { w[v.slot] = id; sim.pet(who); } },
@@ -242,12 +424,12 @@ const ACT = {
   daily() { if (S.daily.day === day()) return; const n = streak(), v = giftOf(n); S.daily = { day: day(), n }; sim.earn(v); if (n === 7) S.own.s_rain = 1; sfx('level'); say(`ได้ ${fmt(v)} เหรียญ${n === 7 ? ' และผ้าพันคอสายรุ้ง' : ''}`, 1); },
 };
 $('panel').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; wake(); const [a, v] = b.dataset.act.split(':'); ACT[a](v); if (!['bulk', 'who'].includes(a)) save(true); render(); hud(); });
-$('close').onclick = () => show(open); addEventListener('keydown', e => { if (e.key === 'Escape' && open && !$('modal').open) show(open); });
+$('close').onclick = () => show(open); addEventListener('keydown', e => { if (e.key === 'Escape' && !party && open && !$('modal').open) show(open); });
 for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { wake(); show(b.dataset.open); };
 $('bell').onclick = () => { wake(); if (!sim.ring()) sfx('no'); hud(); };
 $('goal').onclick = () => { wake(); const g = goalAt(S); const [a, b] = g.p(S); if (a < b) return say(g.t, 1); sim.earn(g.r); S.goal++; sfx('level'); say(`รับรางวัล ${fmt(g.r)} เหรียญ`, 1); for (let i = 0; i < 6; i++) puff({ s: 'coin', x: L.W / 2 + (i - 3) * 30, y: 110 / L.k, to: hudAt(), d: .7, t: -i * .05 }); save(true); hud(); };
 const onoff = k => `<div class="set"><span>${k === 'sfx' ? 'เสียงเอฟเฟกต์' : 'ดนตรี'}</span><button class="buy ${S[k] ? '' : 'no'}" type="button" data-tog="${k}" aria-pressed="${!!S[k]}">${S[k] ? 'เปิดอยู่' : 'ปิดอยู่'}</button></div>`;
-function settings(sure) { modal(`<h2>ตั้งค่า</h2>${onoff('music')}${onoff('sfx')}<p class="note">แตะผลไม้ในสวนเพื่อช่วยเก็บ แตะแมวเพื่อลูบให้ทำงานไวขึ้น และแตะทิปบนโต๊ะเพื่อรับสองเท่า</p>${sure ? '<p>ลบความคืบหน้าทั้งหมดและเริ่มร้านใหม่ ย้อนกลับไม่ได้</p><button class="buy wide" type="button" style="background:#b3202f;box-shadow:0 4px 0 #741018" data-reset="2">ยืนยันเริ่มใหม่</button>' : '<button class="buy max wide" type="button" data-reset="1">เริ่มเกมใหม่</button>'}<button class="buy wide" type="button" data-close>กลับไปที่ร้าน</button>`); }
+function settings(sure) { modal(`<h2>ตั้งค่า</h2>${onoff('music')}${onoff('sfx')}<p class="note">กดปั่นเองหรือแตะลูกค้าในแถวเพื่อทำน้ำให้เอง ได้ราคาสูงสุด 3 เท่า แตะผลไม้ในสวนเพื่อช่วยเก็บ แตะแมวเพื่อลูบให้ทำงานไวขึ้น แตะทิปบนโต๊ะเพื่อรับสองเท่า และกดโชว์เต้นได้ทุก ${SHOW_CD / 60} นาที</p>${sure ? '<p>ลบความคืบหน้าทั้งหมดและเริ่มร้านใหม่ ย้อนกลับไม่ได้</p><button class="buy wide" type="button" style="background:#b3202f;box-shadow:0 4px 0 #741018" data-reset="2">ยืนยันเริ่มใหม่</button>' : '<button class="buy max wide" type="button" data-reset="1">เริ่มเกมใหม่</button>'}<button class="buy wide" type="button" data-close>กลับไปที่ร้าน</button>`); }
 $('gear').onclick = () => { wake(); settings(); };
 function modal(html, cast) {
   const m = $('modal'); $('modalB').innerHTML = html; const c = $('cast'); if (c) { c.width = 680; c.height = 330; const g = c.getContext('2d'); cast.forEach((k, i) => { const d = dressed(k, S.wear[k], 2), n = cast.length, z = (n > 1 ? 250 : 320) / d.height * (k === 'boss' ? 1.12 : 1), x = 340 + (i - (n - 1) / 2) * Math.min(132, 640 / n); shadow(g, x, 318, 62, 9, .3); g.imageSmoothingQuality = 'high'; g.drawImage(d, x - (FIT[k].neck[0] - ART.cats[k].x0) * ART.s * z, 324 - d.height * z, d.width * z, d.height * z); }); }
@@ -259,15 +441,16 @@ function claim() { if (!owed) return; sim.earn(owed); owed = 0; sfx('level'); bu
 $('modal').addEventListener('close', claim);
 function welcomeBack(sec) {
   if (sec < 60) return; const v = offlineCoins(S, sec); if (v < 1) return; if (sec < 300) { sim.earn(v); say(`แก๊งแมวขายได้ ${fmt(v)} เหรียญระหว่างที่คุณไม่อยู่`, 1); return; }
-  owed += v; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); show(''); modal(`<canvas class="cast" id="cast"></canvas><h2>กลับมาแล้วเหรอ!</h2><p>ระหว่าง ${h ? h + ' ชั่วโมง ' : ''}${m} นาทีที่คุณไม่อยู่ แก๊งแมวช่วยกันขายน้ำผลไม้ได้</p><div class="sum"><img src="${coinURL()}" alt="">${fmt(owed)}</div>${sec > OFF_CAP ? `<p class="note">สะสมเต็ม ${OFF_CAP / 3600} ชั่วโมงแล้ว</p>` : ''}<button class="buy wide" type="button" data-take>เก็บเหรียญ</button>`, CATS.filter(c => c === 'boss' || S.lvl[c]));
+  if (party) endShow(); owed += v; const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); show(''); modal(`<canvas class="cast" id="cast"></canvas><h2>กลับมาแล้วเหรอ!</h2><p>ระหว่าง ${h ? h + ' ชั่วโมง ' : ''}${m} นาทีที่คุณไม่อยู่ แก๊งแมวช่วยกันขายน้ำผลไม้ได้</p><div class="sum"><img src="${coinURL()}" alt="">${fmt(owed)}</div>${sec > OFF_CAP ? `<p class="note">สะสมเต็ม ${OFF_CAP / 3600} ชั่วโมงแล้ว</p>` : ''}<button class="buy wide" type="button" data-take>เก็บเหรียญ</button>`, CATS.filter(c => c === 'boss' || S.lvl[c]));
 }
 
 /* ---------- touching the garden ---------- */
 cv.addEventListener('pointerdown', e => {
-  wake(); const x = e.clientX / L.k, y = e.clientY / L.k, near = (a, b, r) => Math.hypot(a - x, b - y) < r;
+  wake(); if (party) return cheer(e.clientX / party.T.k, e.clientY / party.T.k); const x = e.clientX / L.k, y = e.clientY / L.k, near = (a, b, r) => Math.hypot(a - x, b - y) < r;
   const t = sim.tips.find(t => near(t.x, t.y - 4, 48)); if (t) return sim.takeTip(t, true);
+  const q = sim.guests.find(g => g.st === 'queue' && Math.abs(g.x - x) < 52 && y < g.y + 8 && y > g.y - 138); if (q && !bench) return openBench();
   const hit = CATS.map((c, i) => c === 'boss' ? [c, L.cx[2], L.backY] : [c, sim.work[c].x, sim.work[c].y]).filter(([c, a, b]) => (c === 'boss' || S.lvl[c]) && Math.abs(a - x) < 58 && y < b - 10 && y > b - L.CH && !(b === L.backY && y > L.cy + 10)).sort((a, b) => b[2] - a[2])[0]; if (hit) return sim.pet(hit[0]);
-  for (const f of FRUITS) { const p = L.plot[f]; if (Math.abs(p.x - x) < p.w / 2 && y > p.y - (f === 'mango' && S.lvl[f] ? 180 : 70) && y < p.y + 40) { if (!S.lvl[f]) { if (open !== 'shop') show('shop'); return; } if (!sim.help(f)) say(sim.ripe[f] < 1 ? 'รอผลไม้สุกแป๊บนึงนะ' : `ตะกร้า${MENU[f].fruit}เต็มแล้ว`, 1); return; } }
+  for (const f of FRUITS) { const p = L.plot[f]; if (Math.abs(p.x - x) < p.w / 2 && y > p.y - (TREES[f] && S.lvl[f] ? 180 * treeK(p) : 70) && y < p.y + 40) { if (!S.lvl[f]) { if (open !== 'shop') show('shop'); return; } if (!sim.help(f)) say(sim.ripe[f] < 1 ? 'รอผลไม้สุกแป๊บนึงนะ' : `ตะกร้า${MENU[f].fruit}เต็มแล้ว`, 1); return; } }
   if (open) show(open);
 });
 
@@ -286,10 +469,11 @@ async function link() {
 }
 
 /* ---------- start and main loop ---------- */
-function start() { sim = new Sim(S, L, on); baked = {}; fx = []; paint(); for (let i = 0; i < 3; i++) { sim.spawn(); const g = sim.guests[i]; g.x = L.q[i][0]; g.y = L.q[i][1]; g.path = []; } hud(); if (open) render(); }
+function start() { closeBench(true); sim = new Sim(S, L, on); baked = {}; fx = []; paint(); for (let i = 0; i < 3; i++) { sim.spawn(); const g = sim.guests[i]; g.x = L.q[i][0]; g.y = L.q[i][1]; g.path = []; } hud(); if (open) render(); }
 let hudT = 0, saveT = 0;
-function tick(dt) { clock += dt; for (let r = dt; r > 0; r -= .05) sim.step(Math.min(r, .05)); for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < f.d); if ((hudT += dt) > .2) { hudT = 0; hud(); } if ((saveT += dt) > 5) { saveT = 0; save(); } }
-function frame(t) { const dt = Math.min(.1, (t - last) / 1000 || 0); last = t; tick(dt); draw(); requestAnimationFrame(frame); }
+function tick(dt) { clock += dt; if (party) stepShow(dt); if (bench) stepBench(dt); for (let r = dt; r > 0; r -= .05) sim.step(Math.min(r, .05)); for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < f.d); if ((hudT += dt) > .2) { hudT = 0; hud(); } if ((saveT += dt) > 5) { saveT = 0; save(); } }
+const render1 = () => { if (party) return drawShow(); draw(); if (bench) drawBench(); };
+function frame(t) { const dt = Math.min(.1, (t - last) / 1000 || 0); last = t; tick(dt); render1(); requestAnimationFrame(frame); }
 let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); save(true); } else if (away) { welcomeBack((Date.now() - away) / 1000); away = 0; last = performance.now(); } });
 addEventListener('pagehide', () => save(true)); let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(resize, 120); }); setInterval(tune, 200);
 const pic = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -298,10 +482,10 @@ async function boot(hot) {
   await Promise.all(CATS.map(async c => { const [img, hat] = await Promise.all([pic(ART.cats[c].img), pic(ART.cats[c].hat)]); IMG[c] = { img, hat }; }));
   await Promise.race([document.fonts?.load('600 30px Mitr', 'Meowsom กข').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
   L = layout(); resize(); start(); $('coinIcon').src = coinURL(); $('heartIcon').src = icon('heart', 40, 40, g => heart(g, 20, 20, 16));
-  const nav = { shop: shopIcon, wear: scarfIcon, decor: lampIcon, gift }; for (const k in nav) document.querySelector(`[data-open=${k}] img`).src = icon('n' + k, 64, 64, nav[k]); document.querySelector('#bell img').src = icon('bell', 64, 64, bell);
+  const nav = { shop: shopIcon, wear: scarfIcon, decor: lampIcon, gift }; for (const k in nav) document.querySelector(`[data-open=${k}] img`).src = icon('n' + k, 64, 64, nav[k]); $('dance').querySelector('img').src = icon('show', 64, 64, showIcon); document.querySelector('#mix img').src = icon('mix', 64, 64, mixIcon); document.querySelector('#bell img').src = icon('bell', 64, 64, bell);
   if (old) welcomeBack((Date.now() - S.t) / 1000); requestAnimationFrame(t => { last = t; frame(t); }); link();
 }
-window.meowsom = { get save() { return S; }, get sim() { return sim; }, get L() { return L; }, tick: (s = 1) => { for (let i = 0; i < s * 20; i++) tick(.05); draw(); }, hud, show, paint }; // for tuning in the console
+window.meowsom = { get save() { return S; }, get sim() { return sim; }, get L() { return L; }, tick: (s = 1) => { for (let i = 0; i < s * 20; i++) tick(.05); render1(); }, hud, show, paint }; // for tuning in the console
 window.claude?.hot?.snapshot?.(snap);
 if (window.claude?.hot?.ready) claude.hot.ready(boot); else boot(window.claude?.hot?.data);
 }
